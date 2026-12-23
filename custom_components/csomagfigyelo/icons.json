@@ -1,0 +1,6 @@
+{
+  "services": {
+    "atvettem": { "service": "mdi:package-variant-closed-check" },
+    "teszt": { "service": "mdi:test-tube" }
+  }
+}

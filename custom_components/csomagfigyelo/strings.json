@@ -1,0 +1,81 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hungarian parcel tracker",
+        "description": "Reads from the couriers' mails when your parcels arrive. Your mails do not leave Home Assistant.",
+        "data": {
+          "imap_entries": "Watched mailboxes",
+          "setup_imap": "Set up IMAP for me",
+          "show_codes": "Show pickup codes"
+        },
+        "data_description": {
+          "imap_entries": "The accounts of the IMAP integration that receive the couriers' mails.",
+          "setup_imap": "Gives the IMAP integration the template that passes on long courier mails in full. An existing template is not overwritten.",
+          "show_codes": "Show the parcel locker codes on the card. Turn it on only if strangers cannot see your screen."
+        }
+      }
+    },
+    "error": {
+      "no_account": "Select at least one mailbox."
+    },
+    "abort": {
+      "no_imap": "Add your mailbox with the IMAP integration first (Settings → Devices & services → Add integration → IMAP), then come back.",
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "data": {
+          "imap_entries": "Watched mailboxes",
+          "setup_imap": "Set up IMAP for me",
+          "show_codes": "Show pickup codes"
+        },
+        "data_description": {
+          "imap_entries": "The accounts of the IMAP integration that receive the couriers' mails.",
+          "setup_imap": "Gives the IMAP integration the template that passes on long courier mails in full. An existing template is not overwritten.",
+          "show_codes": "Show the parcel locker codes on the card. Turn it on only if strangers cannot see your screen."
+        }
+      }
+    },
+    "error": {
+      "no_account": "Select at least one mailbox."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "parcels": {
+        "name": "Parcels"
+      },
+      "today": {
+        "name": "Parcels arriving today"
+      },
+      "pickup": {
+        "name": "Parcels to pick up"
+      }
+    },
+    "binary_sensor": {
+      "arrives_today": {
+        "name": "Parcel arrives today"
+      }
+    }
+  },
+  "services": {
+    "atvettem": {
+      "name": "Received",
+      "description": "Takes the parcel off the list.",
+      "fields": {
+        "id": {
+          "name": "Parcel number",
+          "description": "The parcel's id from the \"csomagok\" attribute."
+        }
+      }
+    },
+    "teszt": {
+      "name": "Test parcel",
+      "description": "Adds a made-up parcel for today, to try the card and the notification."
+    }
+  }
+}
