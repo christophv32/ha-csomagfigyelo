@@ -42,6 +42,8 @@ class ParcelBook:
         """Merge an update. Returns the parcel if its state or time changed."""
         update = dict(update)
         pid = update.pop("id", "")
+        shop = update.pop("bolt", False)
+        other = update.pop("masik_id", "")
         courier = update["futar_kod"]
         sent = update.get("irany") == SENT
         rank = RANK_SENT if sent else RANK
@@ -50,6 +52,9 @@ class ParcelBook:
             return None
         key = f"{SENT}-{pid}" if sent else pid
         stamp = when.isoformat()
+        if other:  # the same parcel under the number of the courier that has handed it over
+            known = self.parcels.get(other) or {"id": other, "futar_kod": "packeta"}
+            self.parcels[other] = _taken_off(known, max(stamp, known.get("frissitve", "")))
         parcel = self.parcels.get(key)
         if parcel and parcel.get("rejtve"):
             if not guessed or stamp <= parcel["frissitve"]:
@@ -73,10 +78,12 @@ class ParcelBook:
         if update["allapot"] == MA_ERKEZIK and parcel.get("nap") != update.get("nap"):
             for key in ("tol", "ig", "kesik"):  # the time window of an earlier attempt
                 parcel.pop(key, None)
-        if update["allapot"] == MA_ERKEZIK and "kesik" not in update:
+        if update["allapot"] == MA_ERKEZIK and "kesik" not in update and not shop:
             parcel.pop("kesik", None)  # a new delivery day, or a new time window
         if courier in ("eurodis", "vinted") and "futar_kod" in parcel:
             update.pop("futar_kod")
+        if shop:  # the courier knows better who sends it and who brings it
+            update = {k: v for k, v in update.items() if k not in ("futar_kod", "felado") or not parcel.get(k)}
         parcel.update(update)
         parcel["frissitve"] = stamp
         changed = {k: parcel.get(k) for k in before} != before

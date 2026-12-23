@@ -114,6 +114,8 @@ async def sign_in(hass, client_factory, mock, flow_id, oid="felhasznalo"):
     state = config_entry_oauth2_flow._encode_jwt(
         hass, {"flow_id": flow_id, "redirect_uri": "https://example.com/auth/external/callback"}
     )
+    # Home Assistant does this when its server starts, which may be later than this client
+    hass.http.app._router.freeze = lambda: None
     client = await client_factory()
     assert (await client.get(f"/auth/external/callback?code=kod&state={state}")).status == 200
     mock.post(TOKEN_URL, json={"access_token": "hozzaferes", "refresh_token": "frissito", "expires_in": 3600, "id_token": id_token(oid)})

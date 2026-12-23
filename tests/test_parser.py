@@ -48,6 +48,19 @@ def parse(name, when=NOW):
         ("gw_today", {"id": "700000001", "felado": "minta.hu", "allapot": "ma_erkezik", "nap": TODAY}),
         ("ups_tomorrow", {"id": "1Z0000000000000001", "felado": "MINTA GMBH", "allapot": "uton", "nap": "2027-01-16"}),
         ("temu_early", {"id": "PO-090-00000000000000001", "felado": "Temu", "allapot": "uton"}),
+        ("allegro_way", {"id": "10000000000001", "felado": "Allegro", "allapot": "uton", "nap": "2027-01-18", "bolt": True}),
+        ("allegro_today", {"id": "10000000000001", "felado": "Allegro", "allapot": "ma_erkezik", "nap": TODAY, "bolt": True}),
+        ("allegro_late", {"id": "Z1002000300", "felado": "Allegro", "allapot": "uton", "nap": "2027-01-20", "bolt": True}),
+        ("allegro_mpl", {"id": "PN11K00000001", "felado": "Allegro", "allapot": "ma_erkezik", "nap": TODAY, "bolt": True}),
+        ("allegro_dpd_new", {"id": "10000000000001", "allapot": "bejelentve"}),
+        ("allegro_dpd_sent", {"id": "10000000000001", "felado": "Minta Sklep", "allapot": "uton"}),
+        ("allegro_dpd_today", {"id": "10000000000001", "felado": "Minta Sklep", "allapot": "ma_erkezik", "nap": TODAY, "tol": "09:58", "ig": "10:58"}),
+        ("allegro_mpl_arrived", {"id": "JJD000000000000000000000001", "felado": "Minta Sklep", "allapot": "uton"}),
+        ("allegro_mpl_ready", {"id": "JJD000000000000000000000001", "felado": "Minta Sklep", "allapot": "atveheto", "kod": "123456",
+                               "hely": "100 sz. automata - Minta tér", "cim": "1111 Budapest, Minta tér 2", "hatarido": "2027-01-17T11:35"}),
+        ("allegro_mpl_done", {"id": "JJD000000000000000000000001", "allapot": "kezbesitve"}),
+        ("allegro_fox_new", {"id": "CLFOX100000000000001", "felado": "Allegro.pl", "allapot": "bejelentve"}),
+        ("allegro_packeta", {"id": "Z1002000300", "felado": "Allegro.pl", "allapot": "uton"}),
         ("dhl_generic", {"id": "AB100000001DE", "allapot": "ma_erkezik", "nap": TODAY}),
     ],
 )
@@ -57,7 +70,8 @@ def test_recognised(name, expected):
     assert update == expected
 
 
-@pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "stranger", "fake", "kifli_credit", "kifli_news"])
+@pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "stranger", "fake", "kifli_credit", "kifli_news",
+                                  "allegro_bought", "allegro_seller", "allegro_news"])
 def test_ignored(name):
     assert parse(name) is None
 
@@ -184,6 +198,48 @@ def test_life_of_a_parcel():
     assert book.apply(parse("eo_today"), NOW) is None
     assert book.items(done)[0]["allapot"] == "kezbesitve"
     assert book.items(done + timedelta(days=1)) == []
+
+
+@pytest.mark.parametrize(("name", "courier"), [
+    ("allegro_way", "dpd"), ("allegro_late", "packeta"), ("allegro_dhl", "dhl"), ("allegro_mpl", "mpl"), ("allegro_dpd_today", "dpd"), ("allegro_mpl_ready", "mpl"),
+    ("allegro_mpl_done", "mpl"), ("allegro_fox_ready", "foxpost"), ("allegro_packeta", "packeta"),
+])
+def test_courier_behind_allegro(name, courier):
+    assert parse(name)["futar_kod"] == courier
+
+
+def test_day_in_january_from_a_december_mail():
+    december = NOW.replace(year=2026, month=12, day=30)
+    assert parse("allegro_way", december)["nap"] == "2027-01-18"
+
+
+def test_allegro_and_the_courier_write_about_the_same_parcel():
+    book = ParcelBook()
+    for minutes, name in enumerate(("allegro_dpd_new", "allegro_way", "allegro_dpd_today", "allegro_today")):
+        book.apply(parse(name), NOW + timedelta(minutes=minutes))
+    (item,) = book.items(NOW)
+    # Allegro's second mail knows less than the courier's
+    assert (item["futar"], item["felado"], item["idoablak"]) == ("DPD", "Minta Sklep", "09:58–10:58")
+
+
+def test_allegro_does_not_give_the_parcel_back_to_the_first_courier():
+    book = ParcelBook()
+    for minutes, name in enumerate(("allegro_dhl", "allegro_mpl_arrived", "allegro_dhl")):
+        book.apply(parse(name), NOW + timedelta(minutes=minutes))
+    (item,) = book.items(NOW)
+    assert (item["futar"], item["felado"], item["nap"]) == ("MPL", "Minta Sklep", "2027-01-20")
+
+
+@pytest.mark.parametrize("names", [
+    ("allegro_fox_new", "allegro_packeta", "allegro_fox_ready"),
+    ("allegro_fox_new", "allegro_fox_ready", "allegro_packeta"),
+])
+def test_parcel_handed_over_by_packeta_is_listed_once(names):
+    book = ParcelBook()
+    for minutes, name in enumerate(names):
+        book.apply(parse(name), NOW + timedelta(minutes=minutes))
+    (item,) = book.items(NOW)
+    assert (item["id"], item["allapot"]) == ("CLFOX100000000000001", "atveheto")
 
 
 def test_late_flag_is_not_brought_back():

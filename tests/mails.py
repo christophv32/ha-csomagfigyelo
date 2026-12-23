@@ -97,6 +97,55 @@ MAILS = {
     "kifli_done": ("info@kifli.hu", "Milyen volt a vásárlásod?", "A megrendelés értékelése #1000000007 Milyen volt a vásárlásod?"),
     "kifli_credit": ("info@kifli.hu", "Köszönjük a visszaküldési csomagolást", "Üdvözlünk, a fiókodban 200 kredit jóváírást kaptál."),
     "kifli_news": ("info@kifli.hu", "Új, heti Xtra ajánlataid! 🛒", "Rendelj 2027. jan. 16. 8:00 - 9:00 között!"),
+    "allegro_way": ("ertesitesek@allegro.com", "A csomagod már úton van! Tartalma: Kék sapka 2 db",
+        "Szia, Mária, A csomagodat most adták fel. Kövesd nyomon a következő lapon: Szállítás részletei . Várható kiszállítás ide: H 18 jan. "
+        "hozzád Szállítói és küldeményazonosító DPD 10000000000001 Vásárlásod Kék sapka 2 db (10000000009) 1 egység"),
+    "allegro_today": ("ertesitesek@allegro.hu", "A futár ma érkezik. A következő termékeket tartalmazó csomagot szállítja ki: Kék sapka 2 db",
+        "Szia Mária, A futár ma kézbesíti a csomagod. Várható kiszállítás Ma nálad Szállító és küldemény azonosítója DPD 10000000000001 "
+        "SZÁLLÍTÁS NYOMON KÖVETÉSE Vásárlásod Kék sapka 2 db (10000000009) 1 egység"),
+    "allegro_late": ("ertesitesek@allegro.hu", "Késedelmes küldemény, tartalma: Kék sapka 2 db",
+        "Szia, Mária, A küldeményed csak szerda, 20 jan.. után érkezik meg az átvételi pontra. Várható kiszállítás szerda, 20 jan.. az átvételi "
+        "pontra Átvételi pont FoxPost Box Minta utca 1. 1111 Budapest Szállító és küldemény azonosítója Allegro Wysyłka z Polski do Węgier - "
+        "Automaty Paczkowe Packeta, Poczta Polska Z1002000300 Vásárlásod Kék sapka 2 db (10000000009) 1 egység"),
+    "allegro_dhl": ("ertesitesek@allegro.com", "Csomagod már úton van a következő termékkel: Kék sapka!",
+        "Szia Mária, Éppen most adták fel a csomagod. Várható kézbesítés Sze 20 jan. az átvételi ponton Szállítói és küldeményazonosító "
+        "DHL JJD000000000000000000000001 Vásárlásod Kék sapka (10000000009) 1 egység"),
+    "allegro_mpl": ("ertesitesek@allegro.hu", "A futár ma érkezik. A következő termékeket tartalmazó csomagot szállítja ki: Kék sapka",
+        "Várható kiszállítás Ma nálad Szállító és küldemény azonosítója MPL PN11K00000001 Vásárlásod Kék sapka (10000000009) 1 egység"),
+    "allegro_bought": ("ertesitesek@allegro.com", "Megvásároltad és kifizetted:  Kék sapka", "Kék sapka (10000000009) 1 egység DPD 1 390,00 Ft"),
+    "allegro_seller": ("abc123@allegromail.com", "Az Ön rendelése",
+        "A rendelésed kézbesítve lett. Csomag száma: 10000000000001, csomagkövetés: https://www.dpdgroup.com/"),
+    "allegro_news": ("info@ertesitesek.allegro.hu", "A futár ma érkezik?", "Küldemény azonosítója DPD 10000000000001"),
+    "allegro_dpd_new": ("ertesitesek@allegromail.com", "Értesítés 10000000000001 nemzetközi küldemény feladásáról",
+        "Tisztelt Címzett! Értesítjük, hogy az Ön részére kézbesítendő nemzetközi csomago(ka)t a következő adatokkal tartjuk nyilván. "
+        "Utánvét: 0.0 Ft DPD Hungary Kft. dpd@dpd.hu"),
+    "allegro_dpd_sent": ("ertesitesek@allegromail.com", "Your shipment has been sent - 10000000000001",
+        "Dear Recipient, Through DPD, Polska was posted today, ie: 14.01.2027 17:40 to you shipment with the number 10000000000001 from "
+        "Minta Sklep . Sender: Minta Sklep Recipient: Minta utca 1 1111, Budapest, HU www.dpd.com.pl"),
+    "allegro_dpd_today": ("ertesitesek@allegromail.com", "Értesítés 10000000000001 Minta Sklep küldemény mai kézbesítéséről",
+        "Értesítjük, hogy a(z) Minta Sklep partnerünk által az Ön részére feladott csomago(ka)t futárunk a mai napon kézbesítésre átvette. "
+        "A csomago(ka)t futárunk a mai napon várhatóan 09:58 – 10:58 között szállítja ki. Utánvét: 0.0 Ft https://www.dpd.com/hu/hu/adatvedelem"),
+    "allegro_mpl_arrived": ("ertesitesek@allegromail.com", "Küldeménye megérkezett az országba",
+        "Értesítjük, hogy nemzetközi csomagja megérkezett Magyarországra. Feladó: Minta Sklep Küldeményazonosító: JJD000000000000000000000001 "
+        "Beérkezés dátuma: 2027.01.13. E-mail: europestandard@posta.hu"),
+    "allegro_mpl_ready": ("ertesitesek@allegromail.com", "Csomagja érkezett",
+        "Csomagod érkezett Értesítünk, hogy csomagod 2027.01.15. 11:35 -tól 2027.01.17. 11:35 -ig vehető át MPL Csomagautomatából. Ha a kép nem "
+        "jelenne meg, írd be a következő nyitókódot: 123456 Átvétel helye: 100 sz. automata - Minta tér Átvétel címe: 1111 Budapest, Minta tér 2 "
+        "A térkép megnyitásához kattints ide Feladó: Minta Sklep Küldeményazonosító: JJD000000000000000000000001 A Magyar Posta Zrt. "
+        "futárszolgálatként jár el"),
+    "allegro_mpl_done": ("ertesitesek@allegromail.com", "Igazolás árufizetési/utánvételi összeg átvételéről és a küldemény sikeres kézbesítéséről",
+        "IGAZOLÁS Árufizetés összege: 0 Ft Küldemény azonosítója: JJD000000000000000000000001 Magyar Posta Zrt."),
+    "allegro_fox_new": ("ertesitesek@allegromail.com", "Előértesítés",
+        "A csomagot még nem adták át a FOXPOST részére. A csomag adatai: Feladó: Allegro.pl Csomagszám: CLFOX100000000000001 "
+        "Célautomata: FOXPOST A-BOX Minta utca foxpost.hu/altalanos-szerzodesi-feltetelek"),
+    "allegro_packeta": ("ertesitesek@allegromail.com", "A szállítmányt elfogadták a szállításra",
+        "Webáruház Allegro.pl átadta nekünk az Ön alábbi megrendelését Z 100 2000 300, melyet szerződéses szállítópartnerünk fog kézbesíteni. "
+        "tracking.packeta.com"),
+    "allegro_fox_ready": ("ertesitesek@allegromail.com", "Csomagod megérkezett",
+        "Ezúton értesítünk, hogy Allegro.pl által feladott csomagod megérkezett, amely átvehető az alábbiak szerint: Csomagautomata megnevezése: "
+        "FOXPOST A-BOX Minta utca Csomagautomata pontos címe: 1111 Budapest, Minta utca 1. Megközelítés: x Nyitókód: 111222333 "
+        "Csomagod Packeta azonosítószáma: Z1002000300 Csomagod FOXPOST azonosítószáma: CLFOX100000000000001 "
+        "Csomagátvétel határideje: 2027-01-18 11:19 foxpost.hu/altalanos-szerzodesi-feltetelek"),
     "stranger": ("valaki@example.com", "Csomagod megérkezett", "Nyitókód: 111222333"),
     "fake": ("noreply@gls-hungary.com.example.com", "GLS 1234567890 mai kézbesítése", "Csomagszám: 1234567890"),
 }
