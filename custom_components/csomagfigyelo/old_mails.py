@@ -8,6 +8,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
+from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
 from .const import IMAP_TEMPLATE
@@ -19,7 +20,9 @@ _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()  # strftime 
 
 async def async_fetch_old_mails(hass: HomeAssistant, account: Mapping[str, Any], days: int) -> list[tuple[str, str, str, datetime]]:
     """Sender, subject, text and time of the courier mails, the oldest first. The mails stay unread."""
-    from homeassistant.components.imap.coordinator import ImapMessage, connect_to_server  # noqa: PLC0415
+    # Loaded when needed, and not an "after_dependency" on purpose: this integration has to start
+    # before IMAP does, or it would miss the mail that IMAP passes on at startup.
+    imap = await (await async_get_integration(hass, "imap")).async_get_platform("coordinator")
 
     since = dt_util.now() - timedelta(days=days)
     criteria = f"SINCE {since.day:02}-{_MONTHS[since.month - 1]}-{since.year} UNDELETED"
@@ -28,7 +31,7 @@ async def async_fetch_old_mails(hass: HomeAssistant, account: Mapping[str, Any],
     template = Template(IMAP_TEMPLATE, hass)
     found: dict[str, tuple[str, str, str, datetime]] = {}
 
-    client = await connect_to_server(account)
+    client = await imap.connect_to_server(account)
     try:
         # the older mails may not have the label of the watched folder
         for folder in dict.fromkeys((account.get("folder") or "INBOX", "INBOX")):
@@ -43,7 +46,7 @@ async def async_fetch_old_mails(hass: HomeAssistant, account: Mapping[str, Any],
                 response = await client.fetch(str(number), "BODY.PEEK[]")
                 if response.result != "OK" or len(response.lines) < 2:
                     continue
-                message = ImapMessage(response.lines[1])
+                message = imap.ImapMessage(response.lines[1])
                 when = message.date
                 if when is None:
                     continue
