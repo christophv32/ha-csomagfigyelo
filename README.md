@@ -67,7 +67,7 @@ A Home Assistant nem a rendes jelszavaddal lép be, hanem egy külön, bármikor
    gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com OR vinted.hu
    ```
 
-2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**.
+2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**. A Gmail csak az ezután érkező levelekre teszi rá a címkét. Ha a régieken is látni szeretnéd, jelöld be a szűrőnél a **Szűrő alkalmazása az egyező beszélgetésekre is** sort.
 
 A levelek a beérkezettek között is megmaradnak, csak kapnak egy címkét.
 
@@ -125,7 +125,7 @@ HACS nélkül: másold a `custom_components/csomagfigyelo` mappát a `config/cus
 
 ### Működik?
 
-**Fejlesztői eszközök → Műveletek → Csomagfigyelő: Teszt csomag** → felvesz egy kitalált, ma érkező csomagot. A kártyán a pipával leveheted.
+**Fejlesztői eszközök → Műveletek → Csomagfigyelő: Teszt csomag** → felvesz egy kitalált, ma érkező csomagot. A kártyán a pipával leveheted, és bármikor kérhetsz újat.
 
 A már meglévő leveleid közül csak a legutolsót dolgozza fel, a lista az új levelekkel telik meg.
 
