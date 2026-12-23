@@ -1,0 +1,81 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Magyar csomagfigyelő",
+        "description": "A futárok leveleiből kiolvassa, mikor érkezik csomagod. A leveleid nem hagyják el a Home Assistantet.",
+        "data": {
+          "imap_entries": "Figyelt postafiókok",
+          "setup_imap": "Az IMAP beállítása helyettem",
+          "show_codes": "Nyitókódok megjelenítése"
+        },
+        "data_description": {
+          "imap_entries": "Azok az IMAP integrációval hozzáadott fiókok, amelyekre a futárok leveleit kapod.",
+          "setup_imap": "Megadja az IMAP integrációnak azt a sablont, amellyel a hosszú futárlevelek is teljesen átjönnek. Ha már van saját sablonod, azt nem írja felül.",
+          "show_codes": "A csomagautomaták nyitókódja is látszik a kártyán. Csak akkor kapcsold be, ha a kijelzőt nem látja idegen."
+        }
+      }
+    },
+    "error": {
+      "no_account": "Válassz legalább egy postafiókot."
+    },
+    "abort": {
+      "no_imap": "Előbb add hozzá a postafiókodat az IMAP integrációval (Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → IMAP), utána térj vissza ide.",
+      "single_instance_allowed": "Már be van állítva."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Beállítások",
+        "data": {
+          "imap_entries": "Figyelt postafiókok",
+          "setup_imap": "Az IMAP beállítása helyettem",
+          "show_codes": "Nyitókódok megjelenítése"
+        },
+        "data_description": {
+          "imap_entries": "Azok az IMAP integrációval hozzáadott fiókok, amelyekre a futárok leveleit kapod.",
+          "setup_imap": "Megadja az IMAP integrációnak azt a sablont, amellyel a hosszú futárlevelek is teljesen átjönnek. Ha már van saját sablonod, azt nem írja felül.",
+          "show_codes": "A csomagautomaták nyitókódja is látszik a kártyán. Csak akkor kapcsold be, ha a kijelzőt nem látja idegen."
+        }
+      }
+    },
+    "error": {
+      "no_account": "Válassz legalább egy postafiókot."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "parcels": {
+        "name": "Csomagok"
+      },
+      "today": {
+        "name": "Ma érkező csomagok"
+      },
+      "pickup": {
+        "name": "Átvehető csomagok"
+      }
+    },
+    "binary_sensor": {
+      "arrives_today": {
+        "name": "Ma jön csomag"
+      }
+    }
+  },
+  "services": {
+    "atvettem": {
+      "name": "Átvettem",
+      "description": "Leveszi a csomagot a listáról.",
+      "fields": {
+        "id": {
+          "name": "Csomagszám",
+          "description": "A csomag azonosítója a „csomagok” attribútumból."
+        }
+      }
+    },
+    "teszt": {
+      "name": "Teszt csomag",
+      "description": "Felvesz egy kitalált, ma érkező csomagot, hogy kipróbáld a kártyát és az értesítést."
+    }
+  }
+}
