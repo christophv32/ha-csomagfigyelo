@@ -15,7 +15,7 @@ class ParcelEntity(Entity):
     _attr_has_entity_name = True
     _attr_should_poll = False
     # personal data: shown, but not written into the history database
-    _unrecorded_attributes = frozenset({"csomagok", "osszefoglalo"})
+    _unrecorded_attributes = frozenset({"csomagok", "osszefoglalo", "postafiokok"})
 
     def __init__(self, manager: ParcelManager, entry: ConfigEntry, key: str, icon: str) -> None:
         self.manager = manager

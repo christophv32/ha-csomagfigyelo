@@ -80,6 +80,17 @@ class ParcelManager:
         own = [self.entry.data.get(CONF_ACCOUNT_NAME), *(e.data.get("username") for e in entries if e)]
         return {address_of(address) for address in [*own, *self._forwarders] if address} - {""}
 
+    @staticmethod
+    def _name(account: ConfigEntry) -> str:
+        return account.data.get("username") or account.title
+
+    @property
+    def mailboxes(self) -> list[str]:
+        """Names of the watched mailboxes, for the choice on the card."""
+        entries = [self.hass.config_entries.async_get_entry(account) for account in self._accounts]
+        names = [*(self._name(e) for e in entries if e), self.entry.data.get(CONF_ACCOUNT_NAME)]
+        return list(dict.fromkeys(name for name in names if name))
+
     @callback
     def _imap_changed(self, _change: ConfigEntryChange, entry: ConfigEntry) -> None:
         if entry.domain == "imap":
@@ -145,12 +156,14 @@ class ParcelManager:
         data = event.data
         if data.get("entry_id") not in self._accounts:
             return
+        account = self.hass.config_entries.async_get_entry(data["entry_id"])
+        mailbox = self._name(account) if account else ""
         custom = data.get("custom")
         text = custom if isinstance(custom, str) and custom.strip() else data.get("text") or ""
-        self.async_process(data.get("sender") or "", data.get("subject") or "", text, _when(data.get("date")))
+        self.async_process(data.get("sender") or "", data.get("subject") or "", text, _when(data.get("date")), mailbox=mailbox)
 
     @callback
-    def async_process(self, sender: str, subject: str, text: str, when: datetime, notify: bool = True) -> bool:
+    def async_process(self, sender: str, subject: str, text: str, when: datetime, notify: bool = True, mailbox: str = "") -> bool:
         """One mail; also used by the actions. Returns whether it is about a parcel."""
         trusted = self.forwarders()
         update = parse_mail(sender, subject, text, when, trusted)
@@ -159,7 +172,7 @@ class ParcelManager:
                 self._ask_about_forwarder(address_of(sender))
             return False
         _LOGGER.debug("Parcel mail from %s: %s", update["futar_kod"], update["allapot"])
-        parcel = self.book.apply(update, when)
+        parcel = self.book.apply(update | {"postafiok": mailbox}, when)
         self._save()
         self._refresh()
         if parcel is None or not notify:
@@ -180,18 +193,20 @@ class ParcelManager:
         mails = []
         for account in accounts:
             try:
-                mails += await async_fetch_old_mails(self.hass, account.data, days)
+                found = await async_fetch_old_mails(self.hass, account.data, days)
+                mails += [(mail, self._name(account)) for mail in found]
             except Exception as err:
                 _LOGGER.debug("Old mails could not be read", exc_info=True)
                 raise HomeAssistantError(f"A(z) {account.title} postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva.") from err
         if self.mailbox is not None:
             try:
-                mails += await self.mailbox.async_old_mails(days)
+                name = self.entry.data.get(CONF_ACCOUNT_NAME) or ""
+                mails += [(mail, name) for mail in await self.mailbox.async_old_mails(days)]
             except Exception as err:
                 _LOGGER.debug("Old mails could not be read", exc_info=True)
                 raise HomeAssistantError(f"A Microsoft 365-postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva.") from err
-        mails.sort(key=lambda m: m[3])
-        count = sum(self.async_process(*mail, notify=False) for mail in mails)
+        mails.sort(key=lambda m: m[0][3])
+        count = sum(self.async_process(*mail, notify=False, mailbox=mailbox) for mail, mailbox in mails)
         return {"levelek": count, "csomagok": len(self.items), "feladott": len(self.sent)}
 
     @callback
@@ -220,11 +235,15 @@ class ParcelManager:
         self.book.parcels.pop("1000000001", None)  # ticked off earlier: it has to appear again
         now = dt_util.now()
         window = f"{now:%H}:00 - {now + timedelta(hours=3):%H}:00"
+        for mailbox in self.mailboxes[1:]:  # on everybody's card
+            self.book.parcels.setdefault("1000000001", {"id": "1000000001", "allapot": "bejelentve", "elso": now.isoformat(),
+                                                        "frissitve": now.isoformat(), "postafiokok": []})["postafiokok"].append(mailbox)
         self.async_process(
             "noreply@gls-hungary.com",
             "GLS 1000000001 mai kézbesítése",
             f"Tervezett kézbesítés: {window} Feladó: Teszt webshop Csomagszám: 1000000001",
             now,
+            mailbox=next(iter(self.mailboxes), ""),
         )
 
     def by_status(self, status: str) -> list[dict[str, Any]]:

@@ -1,6 +1,7 @@
 """Magyar csomagfigyelő: incoming and sent parcels from the couriers' mails."""
 from __future__ import annotations
 
+from functools import partial
 import logging
 from pathlib import Path
 
@@ -19,7 +20,17 @@ from homeassistant.helpers.typing import ConfigType
 from .application_credentials import tenant_context
 from .card import async_add_card, async_remove_card
 from .config_flow import setup_imap, uses_old_template
-from .const import CARD_URL, CONF_TENANT, DOMAIN, EVENT_IMAP, SERVICE_OLD_MAILS, SERVICE_RECEIVED, SERVICE_TEST, VERSION
+from .const import (
+    CARD_URL,
+    CONF_ACCOUNT_NAME,
+    CONF_TENANT,
+    DOMAIN,
+    EVENT_IMAP,
+    SERVICE_OLD_MAILS,
+    SERVICE_RECEIVED,
+    SERVICE_TEST,
+    VERSION,
+)
 from .m365 import M365Mailbox
 from .manager import ParcelManager
 
@@ -114,7 +125,8 @@ async def _async_start_m365(hass: HomeAssistant, entry: ConfigEntry, manager: Pa
         entry.async_start_reauth(hass)
         return
     mailbox = M365Mailbox(
-        hass, entry, OAuth2Session(hass, entry, implementation), manager.m365_state, manager.async_process,
+        hass, entry, OAuth2Session(hass, entry, implementation), manager.m365_state,
+        partial(manager.async_process, mailbox=entry.data.get(CONF_ACCOUNT_NAME) or ""),
         manager.forwarders,
     )
     manager.mailbox = mailbox

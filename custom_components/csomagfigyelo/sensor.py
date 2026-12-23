@@ -45,4 +45,4 @@ class ParcelSensor(ParcelEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         items = self._items()
-        return {"csomagok": items, "osszefoglalo": self._describe(items)}
+        return {"csomagok": items, "osszefoglalo": self._describe(items), "postafiokok": self.manager.mailboxes}

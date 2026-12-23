@@ -44,11 +44,12 @@ class ParcelBook:
         pid = update.pop("id", "")
         shop = update.pop("bolt", False)
         other = update.pop("masik_id", "")
+        mailbox = update.pop("postafiok", "")
         courier = update["futar_kod"]
         sent = update.get("irany") == SENT
         rank = RANK_SENT if sent else RANK
         guessed = not pid
-        if guessed and not (pid := self._guess_sent(update) if sent else self._guess(update)):
+        if guessed and not (pid := self._guess_sent(update, mailbox) if sent else self._guess(update, mailbox)):
             return None
         key = f"{SENT}-{pid}" if sent else pid
         stamp = when.isoformat()
@@ -60,11 +61,14 @@ class ParcelBook:
             if not guessed or stamp <= parcel["frissitve"]:
                 return None  # the user has taken it off the list
             parcel = None  # a made-up id can come up again: this is the next parcel
+        known_before = parcel is not None
         if parcel is None:
             if update["allapot"] in DONE:
                 return None  # never seen on its way, nothing to tell
             parcel = self.parcels[key] = {"id": pid, "allapot": "", "elso": stamp}
-        elif stamp < parcel["frissitve"] or rank[update["allapot"]] < rank[parcel["allapot"]]:
+        if mailbox and mailbox not in (mailboxes := parcel.setdefault("postafiokok", [])):
+            mailboxes.append(mailbox)  # whose parcel it is; also learned from a mail that has no news
+        if known_before and (stamp < parcel["frissitve"] or rank[update["allapot"]] < rank[parcel["allapot"]]):
             # an older mail arrived late: it can only fill in what is missing
             if rank[update["allapot"]] > rank[parcel["allapot"]]:
                 parcel["allapot"] = update["allapot"]
@@ -89,12 +93,13 @@ class ParcelBook:
         changed = {k: parcel.get(k) for k in before} != before
         return parcel if changed else None
 
-    def _guess(self, update: dict[str, Any]) -> str:
+    def _guess(self, update: dict[str, Any], mailbox: str = "") -> str:
         """Some mails have no number: use the only waiting parcel of the courier."""
         courier, status = update["futar_kod"], update["allapot"]
         waiting = [
             p["id"] for p in self.parcels.values()
             if p.get("futar_kod") == courier and p.get("irany") != SENT and p["allapot"] in (ATVEHETO, MA_ERKEZIK)
+            and _may_be_of(p, mailbox)
         ]
         if status == KEZBESITVE:
             return waiting[0] if len(waiting) == 1 else ""
@@ -102,10 +107,11 @@ class ParcelBook:
             return ""
         return f"{courier}-{update.get('nap') or status}"
 
-    def _guess_sent(self, update: dict[str, Any]) -> str:
+    def _guess_sent(self, update: dict[str, Any], mailbox: str = "") -> str:
         """Vinted names only the item after the first mail: use the latest open parcel with it."""
         same = [p for p in self.parcels.values()
-                if p.get("irany") == SENT and p.get("targy") == update["targy"] and p["allapot"] != ATVETTE]
+                if p.get("irany") == SENT and p.get("targy") == update["targy"] and p["allapot"] != ATVETTE
+                and _may_be_of(p, mailbox)]
         return max(same, key=lambda p: p["elso"])["id"] if same else ""
 
     def received(self, pid: str, now: datetime) -> bool:
@@ -171,6 +177,7 @@ class ParcelBook:
                 "utanvet": p.get("utanvet", 0),
                 "kovetes": _track(p),
                 "frissitve": p["frissitve"],
+                "postafiokok": list(p.get("postafiokok", [])),
             }
             if codes and status == ATVEHETO:
                 item["kod"] = p.get("kod", "")
@@ -202,6 +209,7 @@ class ParcelBook:
                 "utanvet": p.get("utanvet", 0),
                 "kovetes": _track(p),
                 "frissitve": p["frissitve"],
+                "postafiokok": list(p.get("postafiokok", [])),
             }
             if codes and to_post:
                 item["kod"] = p.get("kod", "")
@@ -209,6 +217,11 @@ class ParcelBook:
         out.sort(key=lambda i: i["frissitve"], reverse=True)
         out.sort(key=lambda i: (i["allapot"] != FELADANDO, i["allapot"] == ATVETTE))
         return out
+
+
+def _may_be_of(parcel: dict[str, Any], mailbox: str) -> bool:
+    known = parcel.get("postafiokok")
+    return not known or not mailbox or mailbox in known
 
 
 def _taken_off(parcel: dict[str, Any], stamp: str) -> dict[str, Any]:
