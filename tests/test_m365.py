@@ -8,12 +8,12 @@ from zoneinfo import ZoneInfo
 
 import jwt
 import pytest
-from homeassistant import config_entries, exceptions
+from homeassistant import config_entries
 from homeassistant.components.application_credentials import ClientCredential, async_import_client_credential
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import config_entry_oauth2_flow
+from homeassistant.helpers import config_entry_oauth2_flow, issue_registry as ir
 from homeassistant.setup import async_setup_component
 
 try:  # Home Assistant's own test package, from 2026.11
@@ -374,13 +374,18 @@ async def test_reconfigure_without_credentials(hass: HomeAssistant, with_host):
 
 
 @pytest.mark.parametrize("status", [408, 429, 500])
-async def test_token_service_is_busy(hass: HomeAssistant, aioclient_mock, status):
-    if status == 408 and hasattr(exceptions, "OAuth2TokenRequestReauthError"):
-        pytest.skip("newer Home Assistant versions ask for a new sign-in themselves")
+async def test_token_service_is_busy(hass: HomeAssistant, aioclient_mock, freezer, status):
     serve(aioclient_mock, [])
     aioclient_mock.post(TOKEN_URL, status=status)
     await start(hass, linked(hass, token=token(expires_at=time.time() - 1)))
+    # At 408 newer Home Assistant versions ask for a new sign-in themselves. The mailbox is
+    # checked again all the same, and the needless request goes away with the first success.
+    serve(aioclient_mock, [message("a", "gls_today", NOW)], {"a": "gls_today"})
+    aioclient_mock.post(TOKEN_URL, json=token(access_token="uj"))
+    await next_check(hass, freezer)
+    assert hass.states.get(ALL).state == "1"
     assert not hass.config_entries.flow.async_progress()
+    assert not [key for key in ir.async_get(hass).issues if "reauth" in key[1]]
 
 
 async def test_nothing_is_saved_after_the_unload(hass: HomeAssistant, aioclient_mock):

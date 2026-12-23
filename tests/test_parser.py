@@ -186,6 +186,16 @@ def test_life_of_a_parcel():
     assert book.items(done + timedelta(days=1)) == []
 
 
+def test_late_flag_is_not_brought_back():
+    late, newer = NOW + timedelta(hours=7), NOW + timedelta(hours=7, minutes=10)
+    book = ParcelBook()
+    book.apply(parse("eo_late", late), late)
+    book.apply(parse("eo_today", newer), newer)
+    book.apply(parse("eo_late", late), late)  # read again, for example after a restart
+    (item,) = book.items(newer)
+    assert (item["kesik"], item["idoablak"]) == (False, "13:22–15:22")
+
+
 def test_yesterdays_delivery_is_gone_without_a_mail():
     book = book_with("gls_today")
     assert len(book.items(NOW)) == 1

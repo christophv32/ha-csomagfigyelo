@@ -65,7 +65,8 @@ class ParcelBook:
                 parcel["allapot"] = update["allapot"]
             other_day = parcel.get("nap") != update.get("nap")
             for key, value in update.items():
-                if not (other_day and key in ("tol", "ig", "kesik")):  # the time window of an earlier attempt
+                # being late is news, not a detail; and a time window belongs to its own day
+                if key != "kesik" and not (other_day and key in ("tol", "ig")):
                     parcel.setdefault(key, value)
             return None
         before = {k: parcel.get(k) for k in ("allapot", "nap", "tol", "ig", "kesik")}

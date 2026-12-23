@@ -9,8 +9,8 @@ from typing import Any
 from aiohttp import ClientError, ClientResponseError, ClientSession, ClientTimeout
 from yarl import URL
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session
@@ -28,6 +28,7 @@ UPDATE_INTERVAL = timedelta(minutes=2)
 FIRST_IMPORT = timedelta(days=14)
 OVERLAP = timedelta(minutes=10)  # mails do not always show up in the order of their time
 # Forged courier mails are usually in the junk folder; the user's own mails are no news
+BUSY = (408, 429)  # the answers of a busy token service: the sign-in itself is fine
 SKIPPED_FOLDERS = ("junkemail", "sentitems", "drafts", "outbox")
 
 type MailHandler = Callable[[str, str, str, datetime], None]
@@ -88,6 +89,7 @@ class M365Mailbox(DataUpdateCoordinator[None]):
         self.state = state
         self._seen: dict[str, datetime] = {}
         self._skipped: set[str] | None = None
+        self._needless_request = False
 
     async def _get(self, url: URL, params: dict[str, str] | None = None) -> dict[str, Any]:
         await self._oauth.async_ensure_token_valid()
@@ -96,7 +98,12 @@ class M365Mailbox(DataUpdateCoordinator[None]):
     async def _async_update_data(self) -> None:
         try:
             await self._read_new_mails()
-        except ConfigEntryAuthFailed:
+        except ConfigEntryAuthFailed as err:
+            # Newer Home Assistant versions take every 4xx answer of the token service for an expired
+            # sign-in, and ask the user for a new one before this is reached.
+            if getattr(err, "status", None) in BUSY:
+                self._needless_request = True
+                raise UpdateFailed("The token service is busy") from err
             raise
         except GraphError as err:
             if err.status == 401:
@@ -105,11 +112,22 @@ class M365Mailbox(DataUpdateCoordinator[None]):
         except ConfigEntryNotReady as err:  # the token could not be renewed now (newer Home Assistant)
             raise UpdateFailed(f"Token renewal: {err}") from err
         except ClientResponseError as err:  # the same in older versions, only the token request raises it
-            if 400 <= err.status < 500 and err.status not in (408, 429):
+            if 400 <= err.status < 500 and err.status not in BUSY:
                 raise ConfigEntryAuthFailed("The Microsoft 365 sign-in has expired") from err
             raise UpdateFailed(f"Token renewal: {err.status}") from err
         except (ClientError, TimeoutError) as err:
             raise UpdateFailed(f"Microsoft 365 is not available: {type(err).__name__}") from err
+        if self._needless_request:
+            self._needless_request = False
+            self._withdraw_sign_in_request()
+
+    @callback
+    def _withdraw_sign_in_request(self) -> None:
+        """The mailbox could be read again, so nobody has to sign in."""
+        flows = self.hass.config_entries.flow
+        context = {"source": SOURCE_REAUTH, "entry_id": self.config_entry.entry_id}
+        for flow in flows.async_progress_by_handler(DOMAIN, match_context=context):
+            flows.async_abort(flow["flow_id"])
 
     async def _folders_to_skip(self) -> set[str]:
         ids = set()
