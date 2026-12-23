@@ -29,7 +29,7 @@
       },
       "m365": {
         "title": "Microsoft 365",
-        "description": "You need an app registration of your own in the [Microsoft Entra admin center]({entra_url}), with the **Web** redirect URI `{redirect_url}`. The documentation shows it step by step.\n\nHere you give the tenant; in the next step Home Assistant asks for the client ID and the client secret.\n\nAfter the credentials have been saved, the wizard may close. If it does, just add the integration again: it goes on from there.",
+        "description": "You need an app registration of your own in the [Microsoft Entra admin center]({entra_url}), with the **Web** redirect URI `{redirect_url}`. The documentation shows it step by step.\n\nHere you give the tenant; in the next step Home Assistant asks for the client ID and the client secret.\n\nAfter the credentials have been saved, the wizard may close. If it does, start it again the same way: it goes on from there.",
         "data": {
           "tenant": "Tenant ID or domain"
         },
@@ -39,7 +39,7 @@
       },
       "outlook": {
         "title": "Outlook.com, Hotmail, Live",
-        "description": "A personal account also needs an app registration in the [Microsoft Entra admin center]({entra_url}), but **it can only be made in an Entra directory**, which a personal account does not have by itself. A free Azure account comes with one, or somebody with a Microsoft 365 of their own can make it for you.\n\nSettings of the app registration: account type **Personal accounts only**, **Web** redirect URI `{redirect_url}`.\n\nIf you do not have one, forwarding the mails to an IMAP mailbox is easier, see the documentation. If you do, Home Assistant asks for the client ID and the client secret next.\n\nAfter the credentials have been saved, the wizard may close. If it does, just add the integration again: it goes on from there."
+        "description": "A personal account also needs an app registration in the [Microsoft Entra admin center]({entra_url}), but **it can only be made in an Entra directory**, which a personal account does not have by itself. A free Azure account comes with one, or somebody with a Microsoft 365 of their own can make it for you.\n\nSettings of the app registration: account type **Personal accounts only**, **Web** redirect URI `{redirect_url}`.\n\nIf you do not have one, forwarding the mails to an IMAP mailbox is easier, see the documentation. If you do, Home Assistant asks for the client ID and the client secret next.\n\nAfter the credentials have been saved, the wizard may close. If it does, start it again the same way: it goes on from there."
       },
       "reconfigure": {
         "title": "Microsoft mailbox",
@@ -73,7 +73,8 @@
     },
     "error": {
       "no_account": "Select at least one mailbox.",
-      "invalid_tenant": "Give an ID or a domain, without https:// and spaces."
+      "invalid_tenant": "Give an ID or a domain, without https:// and spaces.",
+      "credentials_first": "First add the client ID and the client secret of your app registration under [Application credentials]({credentials_url}), then submit this again."
     },
     "abort": {
       "no_imap": "Add your mailbox with the IMAP integration first (Settings → Devices & services → Add integration → IMAP), then come back.",
@@ -92,7 +93,8 @@
       "oauth_timeout": "The sign-in took too long.",
       "oauth_unauthorized": "Microsoft refused the sign-in. Check the client secret.",
       "oauth_implementation_unavailable": "The sign-in is not available now.",
-      "user_rejected_authorize": "The sign-in was not allowed: {error}"
+      "user_rejected_authorize": "The sign-in was not allowed: {error}",
+      "credentials_first": "First add the client ID and the client secret of your app registration under [Application credentials]({credentials_url}), then choose Reconfigure again: it goes on with the sign-in."
     }
   },
   "options": {
@@ -103,17 +105,20 @@
         "data": {
           "imap_entries": "Watched mailboxes",
           "setup_imap": "Set up IMAP for me",
-          "show_codes": "Show pickup codes"
+          "show_codes": "Show pickup codes",
+          "forwarders": "Addresses you forward from"
         },
         "data_description": {
           "imap_entries": "The accounts of the IMAP integration that receive the couriers' mails.",
           "setup_imap": "Gives the IMAP integration the template that passes on long courier mails in full. An existing template is not overwritten.",
-          "show_codes": "Show the parcel locker codes on the card. Turn it on only if strangers cannot see your screen."
+          "show_codes": "Show the parcel locker codes on the card. Turn it on only if strangers cannot see your screen.",
+          "forwarders": "Forwarded courier mails are accepted only from these addresses and from the watched mailboxes' own addresses. Anybody can write a courier's name into a forwarded mail, so add only your own addresses."
         }
       }
     },
     "error": {
-      "no_account": "Select at least one mailbox."
+      "no_account": "Select at least one mailbox.",
+      "invalid_address": "Give full e-mail addresses."
     }
   },
   "entity": {
@@ -141,6 +146,10 @@
     "missing_imap": {
       "title": "A watched mailbox is missing",
       "description": "A mailbox watched by the parcel tracker has been deleted from the IMAP integration. If you have added it again, select it in the parcel tracker's settings, otherwise its mails are not processed. If you no longer need it, just save the settings."
+    },
+    "unknown_forwarder": {
+      "title": "A forwarded courier mail from an unknown address",
+      "description": "**{address}** forwarded a mail that says it was sent by a courier. It has not been processed, because anybody can make up such a mail, for example with a false cash on delivery amount.\n\nIf it is your address, add it in the parcel tracker's settings to \"Addresses you forward from\". If it is not, you can ignore this."
     }
   },
   "services": {

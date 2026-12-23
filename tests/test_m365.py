@@ -323,6 +323,56 @@ async def test_temporary_error(hass: HomeAssistant, aioclient_mock, freezer, sta
     assert hass.states.get(ALL).state == "1"
 
 
+async def test_only_the_users_own_forwarded_mails_are_read(hass: HomeAssistant, aioclient_mock):
+    sender, subject, text = MAILS["gls_today"]
+    MAILS["_forwarded"] = "", "", f"From: GLS &lt;{sender}&gt; Subject: {subject} {text}"
+    mine, other = (
+        message(key, "gls_today", NOW, subject=f"FW: {subject}", **{"from": {"emailAddress": {"address": address}}})
+        for key, address in (("a", "Maria@Minta.example"), ("b", "csalo@gonosz.example"))
+    )
+    try:
+        serve(aioclient_mock, [other], {"b": "_forwarded"})
+        entry = linked(hass)
+        await start(hass, entry)
+        assert requested(aioclient_mock) == [] and hass.states.get(ALL).state == "0"
+        await hass.config_entries.async_unload(entry.entry_id)
+        serve(aioclient_mock, [mine], {"a": "_forwarded"})
+        await start(hass, entry)
+        assert requested(aioclient_mock) == ["a"] and hass.states.get(ALL).state == "1"
+    finally:
+        del MAILS["_forwarded"]
+
+
+@pytest.mark.no_credentials
+async def test_sign_in_again_without_credentials(hass: HomeAssistant, with_host):
+    """The request stays there until the credentials are added, then it goes on."""
+    entry = linked(hass)
+    await start(hass, entry)
+    (flow,) = hass.config_entries.flow.async_progress()
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+    assert (result["step_id"], result["errors"]) == ("reauth_confirm", {"base": "credentials_first"})
+    assert len(hass.config_entries.flow.async_progress()) == 1
+    await save_credentials(hass)
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+    if result["step_id"] == "pick_implementation":
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"implementation": "teszt"})
+    assert result["type"] is FlowResultType.EXTERNAL_STEP
+
+
+@pytest.mark.no_credentials
+async def test_reconfigure_without_credentials(hass: HomeAssistant, with_host):
+    entry = MockConfigEntry(domain=DOMAIN, title="Csomagfigyelő", data={}, options={"imap_entries": []})
+    entry.add_to_hass(hass)
+    await start(hass, entry)
+    flow = await entry.start_reconfigure_flow(hass)
+    flow = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "m365"})
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"tenant": TENANT})
+    # not missing_credentials: after that Home Assistant would try to add the integration once more
+    assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "credentials_first")
+    await save_credentials(hass)
+    assert (await entry.start_reconfigure_flow(hass))["step_id"] == "credentials_saved"
+
+
 async def test_deleted_credentials(hass: HomeAssistant, aioclient_mock):
     entry = linked(hass, auth_implementation="nincs")
     await start(hass, entry)
@@ -395,5 +445,5 @@ def test_html_with_protected_links():
 def test_forwarded_html():
     sender, subject, text = MAILS["fox_ready"]
     raw = f"<div><b>Feladó:</b> Foxpost &lt;{sender}&gt;<br><b>Tárgy:</b> {subject}<br></div><p>{text}</p>"
-    update = parse_mail("maria@minta.example", f"FW: {subject}", html_to_text(raw), NOW)
+    update = parse_mail("maria@minta.example", f"FW: {subject}", html_to_text(raw), NOW, {"maria@minta.example"})
     assert (update["futar_kod"], update["kod"]) == ("foxpost", "111222333")

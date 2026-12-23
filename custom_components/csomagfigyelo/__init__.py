@@ -98,7 +98,8 @@ async def _async_start_m365(hass: HomeAssistant, entry: ConfigEntry, manager: Pa
         entry.async_start_reauth(hass)
         return
     mailbox = M365Mailbox(
-        hass, entry, OAuth2Session(hass, entry, implementation), manager.m365_state, manager.async_process
+        hass, entry, OAuth2Session(hass, entry, implementation), manager.m365_state, manager.async_process,
+        manager.forwarders,
     )
 
     @callback

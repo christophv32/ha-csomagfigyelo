@@ -29,7 +29,7 @@
       },
       "m365": {
         "title": "Microsoft 365",
-        "description": "Kell hozzá egy saját alkalmazásregisztráció a [Microsoft Entra felügyeleti központban]({entra_url}), **Web** típusú átirányítási URI-val: `{redirect_url}`. A leírásban lépésről lépésre megtalálod.\n\nItt a bérlőt add meg, a következő lépésben a Home Assistant kéri majd az ügyfél-azonosítót és a titkos kódot.\n\nAz azonosítók mentése után a varázsló bezárulhat. Ilyenkor add hozzá újra az integrációt, és onnan folytatja.",
+        "description": "Kell hozzá egy saját alkalmazásregisztráció a [Microsoft Entra felügyeleti központban]({entra_url}), **Web** típusú átirányítási URI-val: `{redirect_url}`. A leírásban lépésről lépésre megtalálod.\n\nItt a bérlőt add meg, a következő lépésben a Home Assistant kéri majd az ügyfél-azonosítót és a titkos kódot.\n\nAz azonosítók mentése után a varázsló bezárulhat. Ilyenkor indítsd el újra ugyanúgy, és onnan folytatja.",
         "data": {
           "tenant": "Bérlőazonosító vagy domain"
         },
@@ -39,7 +39,7 @@
       },
       "outlook": {
         "title": "Outlook.com, Hotmail, Live",
-        "description": "Személyes fiókhoz is kell alkalmazásregisztráció a [Microsoft Entra felügyeleti központban]({entra_url}), de **ezt csak Entra-címtárban lehet létrehozni**, és az egy személyes fiókhoz magától nem jár. Egy ingyenes Azure-fiókkal kapsz ilyet, vagy elkészítheti neked valaki, akinek saját Microsoft 365-je van.\n\nAz alkalmazás beállításai: fióktípus **csak személyes Microsoft-fiókok**, **Web** típusú átirányítási URI: `{redirect_url}`.\n\nHa ez nincs meg, egyszerűbb továbbítani a leveleket egy IMAP-fiókba, lásd a leírást. Ha megvan, a következő lépésben a Home Assistant kéri az ügyfél-azonosítót és a titkos kódot.\n\nAz azonosítók mentése után a varázsló bezárulhat. Ilyenkor add hozzá újra az integrációt, és onnan folytatja."
+        "description": "Személyes fiókhoz is kell alkalmazásregisztráció a [Microsoft Entra felügyeleti központban]({entra_url}), de **ezt csak Entra-címtárban lehet létrehozni**, és az egy személyes fiókhoz magától nem jár. Egy ingyenes Azure-fiókkal kapsz ilyet, vagy elkészítheti neked valaki, akinek saját Microsoft 365-je van.\n\nAz alkalmazás beállításai: fióktípus **csak személyes Microsoft-fiókok**, **Web** típusú átirányítási URI: `{redirect_url}`.\n\nHa ez nincs meg, egyszerűbb továbbítani a leveleket egy IMAP-fiókba, lásd a leírást. Ha megvan, a következő lépésben a Home Assistant kéri az ügyfél-azonosítót és a titkos kódot.\n\nAz azonosítók mentése után a varázsló bezárulhat. Ilyenkor indítsd el újra ugyanúgy, és onnan folytatja."
       },
       "reconfigure": {
         "title": "Microsoft-postafiók",
@@ -73,7 +73,8 @@
     },
     "error": {
       "no_account": "Válassz legalább egy postafiókot.",
-      "invalid_tenant": "Azonosítót vagy domaint írj be, https:// és szóköz nélkül."
+      "invalid_tenant": "Azonosítót vagy domaint írj be, https:// és szóköz nélkül.",
+      "credentials_first": "Előbb vedd fel az alkalmazásregisztrációd ügyfél-azonosítóját és titkos kódját az [alkalmazás hitelesítő adatai]({credentials_url}) közé, majd küldd el újra ezt az űrlapot."
     },
     "abort": {
       "no_imap": "Előbb add hozzá a postafiókodat az IMAP integrációval (Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → IMAP), utána térj vissza ide.",
@@ -92,7 +93,8 @@
       "oauth_timeout": "Túl sokáig tartott a bejelentkezés.",
       "oauth_unauthorized": "A Microsoft elutasította a bejelentkezést. Ellenőrizd a titkos kódot.",
       "oauth_implementation_unavailable": "A bejelentkezés most nem érhető el.",
-      "user_rejected_authorize": "A bejelentkezést nem engedélyezték: {error}"
+      "user_rejected_authorize": "A bejelentkezést nem engedélyezték: {error}",
+      "credentials_first": "Előbb vedd fel az alkalmazásregisztrációd ügyfél-azonosítóját és titkos kódját az [alkalmazás hitelesítő adatai]({credentials_url}) közé, majd válaszd újra az Újrakonfigurálást: a bejelentkezéssel folytatja."
     }
   },
   "options": {
@@ -103,17 +105,20 @@
         "data": {
           "imap_entries": "Figyelt postafiókok",
           "setup_imap": "Az IMAP beállítása helyettem",
-          "show_codes": "Nyitókódok megjelenítése"
+          "show_codes": "Nyitókódok megjelenítése",
+          "forwarders": "Címek, ahonnan továbbítasz"
         },
         "data_description": {
           "imap_entries": "Azok az IMAP integrációval hozzáadott fiókok, amelyekre a futárok leveleit kapod.",
           "setup_imap": "Megadja az IMAP integrációnak azt a sablont, amellyel a hosszú futárlevelek is teljesen átjönnek. Ha már van saját sablonod, azt nem írja felül.",
-          "show_codes": "A csomagautomaták nyitó- és feladókódja is látszik a kártyán. Csak akkor kapcsold be, ha a kijelzőt nem látja idegen."
+          "show_codes": "A csomagautomaták nyitó- és feladókódja is látszik a kártyán. Csak akkor kapcsold be, ha a kijelzőt nem látja idegen.",
+          "forwarders": "Továbbított futárlevelet csak ezekről a címekről és a figyelt postafiókok saját címéről fogad el. Egy továbbított levélbe bárki beleírhatja egy futár nevét, ezért csak a saját címeidet add meg."
         }
       }
     },
     "error": {
-      "no_account": "Válassz legalább egy postafiókot."
+      "no_account": "Válassz legalább egy postafiókot.",
+      "invalid_address": "Teljes e-mail-címeket adj meg."
     }
   },
   "entity": {
@@ -141,6 +146,10 @@
     "missing_imap": {
       "title": "Hiányzik egy figyelt postafiók",
       "description": "A csomagfigyelő egyik postafiókját törölték az IMAP integrációból. Ha újra hozzáadtad, jelöld be a csomagfigyelő beállításaiban, különben a leveleit nem dolgozza fel. Ha már nincs rá szükséged, csak mentsd el a beállításokat."
+    },
+    "unknown_forwarder": {
+      "title": "Továbbított futárlevél ismeretlen címről",
+      "description": "**{address}** olyan levelet továbbított, amely szerint egy futár a feladója. Nem dolgoztam fel, mert ilyet bárki kitalálhat, például hamis utánvéttel.\n\nHa ez a te címed, vedd fel a csomagfigyelő beállításaiban a „Címek, ahonnan továbbítasz” közé. Ha nem, nincs teendőd."
     }
   },
   "services": {

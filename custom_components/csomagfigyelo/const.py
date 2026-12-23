@@ -7,6 +7,7 @@ VERSION = "0.3.0b1"
 CONF_IMAP_ENTRIES = "imap_entries"
 CONF_SETUP_IMAP = "setup_imap"
 CONF_SHOW_CODES = "show_codes"
+CONF_FORWARDERS = "forwarders"
 CONF_TENANT = "tenant"
 CONF_ACCOUNT = "m365_account"
 CONF_ACCOUNT_NAME = "m365_name"
@@ -24,6 +25,7 @@ SERVICE_TEST = "teszt"
 TEST_PARCEL = "1000000001"
 
 ISSUE_MISSING_IMAP = "missing_imap"
+ISSUE_UNKNOWN_FORWARDER = "unknown_forwarder"
 
 # The IMAP integration passes on only the first 2048 characters of a mail, and most
 # couriers send large HTML mails. This template (evaluated on the full text) cuts out

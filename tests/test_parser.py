@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.csomagfigyelo.book import ParcelBook, summary, summary_sent
-from custom_components.csomagfigyelo.parser import clean_text, parse_mail
+from custom_components.csomagfigyelo.parser import clean_text, names_a_courier, parse_mail
 
 from .mails import MAILS
 
@@ -105,14 +105,19 @@ def forward(name, text, prefix="FW: "):
 )
 @pytest.mark.parametrize("name", ["gls_today", "fox_ready", "gls_dropped", "vinted_code"])
 def test_forwarded(name, text, prefix):
-    assert parse_mail(*forward(name, text, prefix), NOW) == parse(name)
+    mail = forward(name, text, prefix)
+    assert parse_mail(*mail, NOW, {"en@example.com"}) == parse(name)
+    # anybody can write a mail like this, for example with a false cash on delivery amount
+    assert parse_mail(*mail, NOW) is None
+    assert parse_mail(*mail, NOW, {"masik@example.com"}) is None
+    assert names_a_courier(*mail)
 
 
 def test_forwarded_stranger():
-    assert parse_mail(*forward("stranger", "From: <{sender}> {subject} {body}"), NOW) is None
-    assert parse_mail(*forward("fake", "From: <{sender}> {subject} {body}"), NOW) is None
+    assert parse_mail(*forward("stranger", "From: <{sender}> {subject} {body}"), NOW, {"en@example.com"}) is None
+    assert parse_mail(*forward("fake", "From: <{sender}> {subject} {body}"), NOW, {"en@example.com"}) is None
     # a courier mentioned in an ordinary mail is not a forwarded mail
-    assert parse_mail(*forward("gls_today", "From: <{sender}> {subject} {body}", ""), NOW) is None
+    assert parse_mail(*forward("gls_today", "From: <{sender}> {subject} {body}", ""), NOW, {"en@example.com"}) is None
 
 
 def test_clean_text():

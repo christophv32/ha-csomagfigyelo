@@ -1,7 +1,7 @@
 """Reads the couriers' mails from a Microsoft 365 mailbox through Microsoft Graph."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 import logging
 from typing import Any
@@ -68,13 +68,14 @@ class M365Mailbox(DataUpdateCoordinator[None]):
     """Looks for new mails every few minutes, read or unread, in any folder.
 
     Only the sender, the subject and the time of a mail is asked for, and its text only
-    if it is from a courier (or forwarded, because then the courier is only named inside).
+    if it is from a courier (or forwarded by the user, because then the courier is only named inside).
     """
 
     config_entry: ConfigEntry
 
     def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, session: OAuth2Session, state: dict[str, Any], handler: MailHandler
+        self, hass: HomeAssistant, entry: ConfigEntry, session: OAuth2Session, state: dict[str, Any], handler: MailHandler,
+        forwarders: Callable[[], Collection[str]],
     ) -> None:
         super().__init__(
             hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} Microsoft 365", update_interval=UPDATE_INTERVAL
@@ -82,6 +83,7 @@ class M365Mailbox(DataUpdateCoordinator[None]):
         self._oauth = session
         self._http = async_get_clientsession(hass)
         self._handler = handler
+        self._forwarders = forwarders
         # kept by the manager: the time of the last mail, to go on from there after a restart
         self.state = state
         self._seen: dict[str, datetime] = {}
@@ -151,7 +153,7 @@ class M365Mailbox(DataUpdateCoordinator[None]):
             return
         sender = ((mail.get("from") or {}).get("emailAddress") or {}).get("address") or ""
         subject = mail.get("subject") or ""
-        if not may_be_parcel_mail(sender, subject):
+        if not may_be_parcel_mail(sender, subject, self._forwarders()):
             return
         try:
             body = (await self._get(GRAPH_URL / "me/messages" / mail["id"], {"$select": "body"})).get("body") or {}

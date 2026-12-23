@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime, timedelta
 import html
 import re
@@ -103,9 +104,20 @@ def unwrap(sender: str, subject: str, text: str) -> tuple[str, str, str]:
     return sender, subject, text
 
 
-def may_be_parcel_mail(sender: str, subject: str) -> bool:
+def address_of(sender: str) -> str:
+    """The bare address, in lower case."""
+    match = re.search(_ADDRESS, sender or "")
+    return match[0].lower() if match else ""
+
+
+def names_a_courier(sender: str, subject: str, text: str) -> bool:
+    """A forwarded mail that says it was a courier's. Anybody can write that into a mail."""
+    return unwrap(sender, subject, text)[0] != sender
+
+
+def may_be_parcel_mail(sender: str, subject: str, forwarders: Collection[str] = ()) -> bool:
     """Whether the text of the mail is worth reading."""
-    return bool(courier_of(sender) or _FORWARDED.match(subject or ""))
+    return bool(courier_of(sender) or (address_of(sender) in forwarders and _FORWARDED.match(subject or "")))
 
 
 def html_to_text(raw: str) -> str:
@@ -467,14 +479,17 @@ _RULES = {
 }
 
 
-def parse_mail(sender: str, subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+def parse_mail(
+    sender: str, subject: str, text: str, when: datetime, forwarders: Collection[str] = ()
+) -> dict[str, Any] | None:
     """Update for one parcel, or None if the mail is not about one.
 
     A parcel that the user has sent has ``irany: feladott``, and states of its own.
 
     ``when`` is the local time of the mail.
     """
-    sender, subject, text = unwrap(sender, subject, text)
+    if address_of(sender) in forwarders:  # whoever else forwards a mail could have made it up
+        sender, subject, text = unwrap(sender, subject, text)
     courier = courier_of(sender)
     if not courier:
         return None

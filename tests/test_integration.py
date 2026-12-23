@@ -150,6 +150,54 @@ async def test_mailbox_deleted_and_added_again(hass: HomeAssistant, imap):
     assert hass.states.get(TODAY).state == "1"
 
 
+async def test_last_mailbox_deleted(hass: HomeAssistant, imap):
+    """The warning can be cleared without another mailbox."""
+    mock_integration(hass, MockModule("imap"))
+    await setup(hass, imap)
+    await hass.config_entries.async_remove(imap.entry_id)
+    await hass.async_block_till_done()
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, "missing_imap")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], {"show_codes": False})
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert issues.async_get_issue(DOMAIN, "missing_imap") is None
+
+
+async def test_a_mailbox_has_to_be_selected(hass: HomeAssistant, imap):
+    await setup(hass, imap)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"imap_entries": [], "setup_imap": False, "show_codes": False}
+    )
+    assert result["errors"] == {"imap_entries": "no_account"}
+
+
+async def test_forwarded_mail(hass: HomeAssistant, imap):
+    await setup(hass, imap)
+    sender, subject, text = MAILS["gls_today"]
+    forwarded = {"sender": "en@example.com", "subject": f"Fwd: {subject}", "text": f"Feladó: GLS <{sender}> {subject} {text}"}
+    await mail(hass, imap, "gls_today", **forwarded)
+    assert hass.states.get(ALL).state == "0"
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, "unknown_forwarder").translation_placeholders == {"address": "en@example.com"}
+
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    form = {"imap_entries": [imap.entry_id], "setup_imap": False, "show_codes": False}
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], {**form, "forwarders": ["en"]})
+    assert result["errors"] == {"forwarders": "invalid_address"}
+    await hass.config_entries.options.async_configure(flow["flow_id"], {**form, "forwarders": [" En@Example.com "]})
+    await hass.async_block_till_done()
+    assert entry.options["forwarders"] == ["en@example.com"]
+    assert issues.async_get_issue(DOMAIN, "unknown_forwarder") is None
+    await mail(hass, imap, "gls_today", **forwarded)
+    assert hass.states.get(ALL).state == "1"
+
+
 async def test_card_served(hass: HomeAssistant, hass_client, imap):
     await setup(hass, imap)
     resp = await (await hass_client()).get(CARD_URL)

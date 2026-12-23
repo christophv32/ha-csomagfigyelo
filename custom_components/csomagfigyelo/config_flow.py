@@ -33,6 +33,7 @@ from .application_credentials import tenant_context
 from .const import (
     CONF_ACCOUNT,
     CONF_ACCOUNT_NAME,
+    CONF_FORWARDERS,
     CONF_IMAP_ENTRIES,
     CONF_SETUP_IMAP,
     CONF_SHOW_CODES,
@@ -44,6 +45,7 @@ from .const import (
     PERSONAL_ACCOUNTS,
 )
 from .m365 import SCOPES, GraphError, check_mailbox
+from .parser import address_of
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,6 +53,8 @@ _LOGGER = logging.getLogger(__name__)
 # afterwards (or does not start it at all): the tenant is kept until then
 UNFINISHED = f"{DOMAIN}_unfinished"
 UNFINISHED_FOR = 30 * 60
+
+CREDENTIALS_URL = "https://my.home-assistant.io/redirect/application_credentials/"
 
 IMAP_TEMPLATE_KEY = "custom_event_data_template"
 
@@ -186,7 +190,15 @@ class ParcelConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
         with tenant_context(self._tenant):
             result = await super().async_step_pick_implementation(user_input)
         if result["type"] is FlowResultType.ABORT and result["reason"] == "missing_credentials":
+            # Home Assistant would ask for the credentials and then add the integration again, which
+            # is not possible when it is already there
+            if self.source == SOURCE_REAUTH:
+                return self._reauth_form({"base": "credentials_first"})  # stays open until it is done
             self.hass.data[UNFINISHED] = self._tenant, time.time() + UNFINISHED_FOR
+            if self.source == SOURCE_RECONFIGURE:
+                return self.async_abort(
+                    reason="credentials_first", description_placeholders={"credentials_url": CREDENTIALS_URL}
+                )
         return result
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -199,13 +211,19 @@ class ParcelConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        data = self._get_reauth_entry().data
         if user_input is None:
-            return self.async_show_form(
-                step_id="reauth_confirm", description_placeholders={"account": data[CONF_ACCOUNT_NAME]}
-            )
-        self._tenant = data[CONF_TENANT]
+            return self._reauth_form()
+        self._tenant = self._get_reauth_entry().data[CONF_TENANT]
         return await self.async_step_pick_implementation()
+
+    @callback
+    def _reauth_form(self, errors: dict[str, str] | None = None) -> ConfigFlowResult:
+        account = self._get_reauth_entry().data[CONF_ACCOUNT_NAME]
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            errors=errors,
+            description_placeholders={"account": account, "credentials_url": CREDENTIALS_URL},
+        )
 
     async def async_oauth_create_entry(self, data: dict[str, Any]) -> ConfigFlowResult:
         token = data[CONF_TOKEN]
@@ -260,13 +278,27 @@ class ParcelOptionsFlow(OptionsFlow):
         if user_input is not None:
             # without an IMAP mailbox the form asks only about the codes
             options = {CONF_IMAP_ENTRIES: [], CONF_SETUP_IMAP: True, **user_input}
-            if options[CONF_IMAP_ENTRIES] or CONF_TOKEN in self.config_entry.data:
+            forwarders = [address_of(address) for address in options.get(CONF_FORWARDERS, [])]
+            if not all(forwarders):
+                errors[CONF_FORWARDERS] = "invalid_address"
+            # with no mailbox to choose from, the deleted ones can still be let go
+            if CONF_IMAP_ENTRIES in user_input and not (
+                options[CONF_IMAP_ENTRIES] or CONF_TOKEN in self.config_entry.data
+            ):
+                errors[CONF_IMAP_ENTRIES] = "no_account"
+            if not errors:
                 setup_imap(self.hass, options)
-                return self.async_create_entry(data=options)
-            errors = {(CONF_IMAP_ENTRIES if CONF_IMAP_ENTRIES in user_input else "base"): "no_account"}
+                return self.async_create_entry(data={**options, CONF_FORWARDERS: forwarders})
+        shown = dict(user_input or self.config_entry.options)
         return self.async_show_form(
             step_id="init",
-            data_schema=_schema(self.hass, dict(user_input or self.config_entry.options)),
+            data_schema=_schema(self.hass, shown).extend(
+                {
+                    vol.Optional(CONF_FORWARDERS, default=shown.get(CONF_FORWARDERS, [])): selector.TextSelector(
+                        selector.TextSelectorConfig(multiple=True)
+                    )
+                }
+            ),
             errors=errors,
             description_placeholders={"m365": self.config_entry.data.get(CONF_ACCOUNT_NAME, "–")},
         )

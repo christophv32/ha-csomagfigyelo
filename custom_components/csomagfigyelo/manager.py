@@ -16,6 +16,8 @@ from homeassistant.util import dt as dt_util
 from .book import ParcelBook
 from .const import (
     CONF_ACCOUNT,
+    CONF_ACCOUNT_NAME,
+    CONF_FORWARDERS,
     CONF_IMAP_ENTRIES,
     CONF_SHOW_CODES,
     DOMAIN,
@@ -23,9 +25,10 @@ from .const import (
     EVENT_PARCEL,
     EVENT_SENT,
     ISSUE_MISSING_IMAP,
+    ISSUE_UNKNOWN_FORWARDER,
     TEST_PARCEL,
 )
-from .parser import MA_ERKEZIK, SENT, parse_mail
+from .parser import MA_ERKEZIK, SENT, address_of, names_a_courier, parse_mail
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +42,7 @@ class ParcelManager:
         options = {**entry.data, **entry.options}
         self.show_codes: bool = options.get(CONF_SHOW_CODES, False)
         self._accounts: list[str] = options.get(CONF_IMAP_ENTRIES) or []
+        self._forwarders: list[str] = options.get(CONF_FORWARDERS) or []
         self._store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
         self._listeners: list = []
         self.m365_state: dict[str, Any] = {}
@@ -63,7 +67,15 @@ class ParcelManager:
             async_dispatcher_connect(self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._imap_changed)
         )
         self.entry.async_on_unload(lambda: ir.async_delete_issue(self.hass, DOMAIN, ISSUE_MISSING_IMAP))
+        self.entry.async_on_unload(lambda: ir.async_delete_issue(self.hass, DOMAIN, ISSUE_UNKNOWN_FORWARDER))
         self._check_accounts()
+
+    @callback
+    def forwarders(self) -> set[str]:
+        """Whose forwarded mails count: the user's own watched addresses, and those in the settings."""
+        entries = [self.hass.config_entries.async_get_entry(account) for account in self._accounts]
+        own = [self.entry.data.get(CONF_ACCOUNT_NAME), *(e.data.get("username") for e in entries if e)]
+        return {address_of(address) for address in [*own, *self._forwarders] if address} - {""}
 
     @callback
     def _imap_changed(self, _change: ConfigEntryChange, entry: ConfigEntry) -> None:
@@ -134,8 +146,11 @@ class ParcelManager:
     @callback
     def async_process(self, sender: str, subject: str, text: str, when: datetime) -> None:
         """One mail; also used by the test action."""
-        update = parse_mail(sender, subject, text, when)
+        trusted = self.forwarders()
+        update = parse_mail(sender, subject, text, when, trusted)
         if update is None:
+            if address_of(sender) not in trusted and names_a_courier(sender, subject, text):
+                self._ask_about_forwarder(address_of(sender))
             return
         _LOGGER.debug("Parcel mail from %s: %s", update["futar_kod"], update["allapot"])
         parcel = self.book.apply(update, when)
@@ -151,6 +166,18 @@ class ParcelManager:
         for item in self.sent if sent else self.items:
             if item["id"] == parcel["id"]:
                 self.hass.bus.async_fire(EVENT_SENT if sent else EVENT_PARCEL, item)
+
+    @callback
+    def _ask_about_forwarder(self, address: str) -> None:
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_UNKNOWN_FORWARDER,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_UNKNOWN_FORWARDER,
+            translation_placeholders={"address": address},
+        )
 
     @callback
     def async_received(self, pid: str) -> bool:

@@ -148,7 +148,7 @@ Jó tudni:
 
 - **Csak olvasni tud.** Nem küld, nem töröl és nem jelöl olvasottnak semmit.
 - Két percenként nézi meg az új leveleket, bármelyik mappában, az olvasottakat is. A **Levélszemét** és az elküldött levelek kimaradnak.
-- Minden új levélnek csak a feladóját, a tárgyát és az idejét kéri le. A **szövegét csak akkor**, ha futártól jött, vagy továbbított levél.
+- Minden új levélnek csak a feladóját, a tárgyát és az idejét kéri le. A **szövegét csak akkor**, ha futártól jött, vagy te magad továbbítottad.
 - Az első alkalommal az elmúlt 14 nap leveleit is feldolgozza. Ha olyan csomag is megjelenik, amelyet már átvettél, a pipával leveheted.
 - Már IMAP-pal használod? A csomagfigyelő hárompontos menüjében az **Újrakonfigurálás** hozzáadja a Microsoft 365-öt is, a kettő együtt is működik.
 
@@ -162,7 +162,7 @@ A futárok leveleit átirányítod egy olyan IMAP-fiókba, amelyet a Home Assist
 
 1. Outlook a böngészőben → **Beállítások → Levelezés → Szabályok → Új szabály hozzáadása**.
 2. Feltétel: a feladó címe tartalmazza, például `foxpost.hu`, `gls-hungary.com` és a többi futár a fenti listából.
-3. Művelet: **Átirányítás** a figyelt címre. A **Továbbítás** is működik, a csomagfigyelő megtalálja benne az eredeti feladót.
+3. Művelet: **Átirányítás** a figyelt címre. A **Továbbítás** is működik, a csomagfigyelő megtalálja benne az eredeti feladót. Ehhez a csomagfigyelő beállításaiban vedd fel a saját Outlook-címedet a **Címek, ahonnan továbbítasz** közé: ismeretlen címről nem fogad el továbbított levelet, mert abba bárki beleírhatná egy futár nevét.
 4. Ha a figyelt Gmailben a 2. lépés szűrőjét használod: az átirányított leveleket magától felismeri. Továbbításnál vegyél fel még egy szűrőt, amelyben a **Feladó** a saját Outlook-címed, és ugyanazt a `Csomag` címkét adja.
 
 Kézzel is továbbíthatsz egy-egy futárlevelet, de még aznap tedd, mert a „ma érkezik” a továbbítás napját jelenti.
@@ -316,6 +316,7 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`.
 | „Előbb add hozzá a postafiókodat” üzenet | még nincs IMAP integrációd, lásd a 3. lépést |
 | Az IMAP hibás jelszót jelez | az alkalmazásjelszót írd be, ne a rendes jelszavadat, szóköz nélkül |
 | Jön levél, de nincs csomag | nézd meg, rákerült-e a `Csomag` címke, és be van-e kapcsolva „Az IMAP beállítása helyettem” |
+| „Továbbított futárlevél ismeretlen címről” javítási értesítés | ha te továbbítottad, vedd fel a címedet a beállításokban a **Címek, ahonnan továbbítasz** közé; ha nem, hagyd figyelmen kívül |
 | „Hiányzik egy figyelt postafiók” javítási értesítés | törölted az IMAP-fiókot; ha újra felvetted, jelöld be a csomagfigyelő beállításaiban |
 | Microsoft: `AADSTS50194` | egybérlős az alkalmazásod: a **Microsoft 365** pontot válaszd, a saját bérlőazonosítóddal vagy domaineddel |
 | Microsoft: `AADSTS50011` | az átirányítási URI nem egyezik: típusa **Web**, címe `https://my.home-assistant.io/redirect/oauth` legyen |
