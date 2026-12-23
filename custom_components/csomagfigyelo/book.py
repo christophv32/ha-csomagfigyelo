@@ -42,12 +42,16 @@ class ParcelBook:
         courier = update["futar_kod"]
         sent = update.get("irany") == SENT
         rank = RANK_SENT if sent else RANK
-        if not pid:
-            if not (pid := self._guess_sent(update) if sent else self._guess(update)):
-                return None
+        guessed = not pid
+        if guessed and not (pid := self._guess_sent(update) if sent else self._guess(update)):
+            return None
         key = f"{SENT}-{pid}" if sent else pid
         stamp = when.isoformat()
         parcel = self.parcels.get(key)
+        if parcel and parcel.get("rejtve"):
+            if not guessed or stamp <= parcel["frissitve"]:
+                return None  # the user has taken it off the list
+            parcel = None  # a made-up id can come up again: this is the next parcel
         if parcel is None:
             if update["allapot"] in DONE:
                 return None  # never seen on its way, nothing to tell
@@ -60,6 +64,9 @@ class ParcelBook:
                 parcel.setdefault(key, value)
             return None
         before = {k: parcel.get(k) for k in ("allapot", "nap", "tol", "ig", "kesik")}
+        if update["allapot"] == MA_ERKEZIK and parcel.get("nap") != update.get("nap"):
+            for key in ("tol", "ig", "kesik"):  # the time window of an earlier attempt
+                parcel.pop(key, None)
         if update["allapot"] == MA_ERKEZIK and "kesik" not in update:
             parcel.pop("kesik", None)  # a new delivery day, or a new time window
         if courier in ("eurodis", "vinted") and "futar_kod" in parcel:
@@ -88,14 +95,27 @@ class ParcelBook:
                 if p.get("irany") == SENT and p.get("targy") == update["targy"] and p["allapot"] != ATVETTE]
         return max(same, key=lambda p: p["elso"])["id"] if same else ""
 
-    def received(self, pid: str) -> bool:
-        """Off the list. Kept for a while so that a late mail does not bring it back."""
-        parcel = self.parcels.get(pid) or self.parcels.get(f"{SENT}-{pid}")
-        if parcel is None:
+    def received(self, pid: str, now: datetime) -> bool:
+        """Off the list. The number is kept for a while, so that a mail read again does not bring it back."""
+        keys = [key for key in (pid, f"{SENT}-{pid}") if key in self.parcels]
+        if not keys:
             return False
-        parcel["allapot"] = ATVETTE if parcel.get("irany") == SENT else KEZBESITVE
-        parcel["rejtve"] = True
+        # the same number can be there in both directions, one of them taken off earlier
+        key = next((k for k in keys if not self.parcels[k].get("rejtve")), keys[0])
+        parcel = self.parcels[key]
+        sent = parcel.get("irany") == SENT
+        self.parcels[key] = {
+            "id": parcel["id"],
+            "futar_kod": parcel.get("futar_kod", ""),
+            "allapot": ATVETTE if sent else KEZBESITVE,
+            "rejtve": True,
+            "frissitve": now.isoformat(),
+        } | ({"irany": SENT} if sent else {})
         return True
+
+    def forget(self, pid: str) -> None:
+        """Drop a parcel, as if it had never been seen."""
+        self.parcels.pop(pid, None)
 
     def prune(self, now: datetime) -> None:
         """Drop the finished and forgotten parcels."""
@@ -105,7 +125,7 @@ class ParcelBook:
                 age > FORGET_AFTER
                 or (p["allapot"] == FELADANDO and p.get("hatarido") and p["hatarido"] < (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"))
                 or (p["allapot"] == ATVEHETO and not p.get("hatarido") and age > timedelta(days=7))
-                or (p["allapot"] in DONE and age > timedelta(days=3))
+                or (p["allapot"] in DONE and not p.get("rejtve") and age > timedelta(days=3))
                 or (p["allapot"] == MA_ERKEZIK and age > timedelta(days=3))
                 or (p["allapot"] == ATVEHETO and p.get("hatarido") and p["hatarido"] < now.strftime("%Y-%m-%dT%H:%M"))
             ):

@@ -1,6 +1,6 @@
 # Magyar csomagfigyelő – Home Assistant integráció
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 [![Validate](https://github.com/christophv32/ha-csomagfigyelo/actions/workflows/validate.yml/badge.svg)](https://github.com/christophv32/ha-csomagfigyelo/actions/workflows/validate.yml)
 
 Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag, és meddig veheted át**. Nem kell hozzá regisztráció, API-kulcs vagy futáronkénti belépés: a Home Assistant beépített **IMAP** integrációjára épül. A kártya vele együtt települ.
@@ -111,8 +111,20 @@ Kézzel is továbbíthatsz egy-egy futárlevelet, de még aznap tedd, mert a „
 
 ### 4. A Csomagfigyelő telepítése és hozzáadása
 
-1. HACS → jobb felső ⋮ → **Egyéni tárolók** (Custom repositories) → `https://github.com/christophv32/ha-csomagfigyelo`, típus: **Integration**.
-2. Keresd meg a **Magyar csomagfigyelő**-t, telepítsd, és indítsd újra a Home Assistantet.
+Home Assistant 2025.1 vagy újabb kell hozzá.
+
+<!-- ha-marketplace:exclude-start -->
+[![Megnyitás a Marketplace-ben](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=christophv32&repository=ha-csomagfigyelo&category=integration)
+
+A gomb a saját Home Assistantedben nyitja meg a csomagfigyelőt. Ha inkább kézzel keresnéd meg:
+
+- **Home Assistant 2026.11-től**: **Beállítások → Marketplace → Hozzáadás linkből** (jobb felül) → `christophv32/ha-csomagfigyelo`. Ehhez egyszer össze kell kötnöd a Marketplace-t a GitHub-fiókoddal.
+- **Régebbi verzión**: [HACS](https://hacs.xyz) → jobb felső ⋮ → **Egyéni tárolók** (Custom repositories) → `https://github.com/christophv32/ha-csomagfigyelo`, típus: **Integration**.
+- **Egyik sem kell**: másold a `custom_components/csomagfigyelo` mappát a `config/custom_components/` mappába.
+<!-- ha-marketplace:exclude-end -->
+
+1. Telepítsd a **Magyar csomagfigyelő**-t.
+2. Ha a Home Assistant kéri, vagy kézzel másoltad be, indítsd újra. Régebbi verzión mindig indítsd újra.
 3. **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → Magyar csomagfigyelő**
 
 <img src="images/beallitas.png" alt="A csomagfigyelő beállításai" width="420">
@@ -120,8 +132,6 @@ Kézzel is továbbíthatsz egy-egy futárlevelet, de még aznap tedd, mert a „
 - **Figyelt postafiókok**: jelöld be, amelyikre a futárok írnak.
 - **Az IMAP beállítása helyettem**: hagyd bekapcsolva. Az IMAP integráció alapból csak a levelek első 2048 karakterét adja át, a futárok levelei pedig ennél jóval hosszabbak. Ez a kapcsoló megadja neki azt a sablont, amellyel a lényeg átjön.
 - **Nyitókódok megjelenítése**: a nyitó- és feladókódok is látszanak. Alapból ki van kapcsolva. Falra szerelt tabletnél gondold meg, ki látja.
-
-HACS nélkül: másold a `custom_components/csomagfigyelo` mappát a `config/custom_components/` mappába, majd indítsd újra.
 
 ### Működik?
 
@@ -239,7 +249,7 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`.
 ## Adatvédelem
 
 - A leveleid feldolgozása **teljes egészében a saját Home Assistantedben** történik. Az integráció semmit nem küld ki, és nem kérdezi le a futárok oldalait.
-- A levelek szövegét nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem.
+- A levelek szövegét nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A kipipált csomagnak csak a számát és a futárját őrzi meg további 21 napig, hogy egy újraolvasott levél ne hozza vissza. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem.
 - A csomaglista nem kerül be az előzmények adatbázisába.
 
 ## Tudnivalók
@@ -258,6 +268,7 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`.
 | „Előbb add hozzá a postafiókodat” üzenet | még nincs IMAP integrációd, lásd a 3. lépést |
 | Az IMAP hibás jelszót jelez | az alkalmazásjelszót írd be, ne a rendes jelszavadat, szóköz nélkül |
 | Jön levél, de nincs csomag | nézd meg, rákerült-e a `Csomag` címke, és be van-e kapcsolva „Az IMAP beállítása helyettem” |
+| „Hiányzik egy figyelt postafiók” javítási értesítés | törölted az IMAP-fiókot; ha újra felvetted, jelöld be a csomagfigyelő beállításaiban |
 | Nem látszik a kártya | frissítsd az oldalt Ctrl+F5-tel, telefonon zárd be és nyisd meg az alkalmazást |
 
 Részletes napló:

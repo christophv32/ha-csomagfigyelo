@@ -1,5 +1,6 @@
 """Config flow, mails through the IMAP event, actions."""
 from datetime import datetime
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -7,10 +8,17 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.template import Template
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.csomagfigyelo.const import CARD_URL, DOMAIN, EVENT_PARCEL, EVENT_SENT, IMAP_TEMPLATE, OLD_IMAP_TEMPLATE
+try:  # Home Assistant's own test package, from 2026.11
+    from pytest_homeassistant.common import MockConfigEntry, MockModule, mock_integration
+except ImportError:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, mock_integration
+
+from custom_components.csomagfigyelo.const import (
+    CARD_URL, DOMAIN, EVENT_PARCEL, EVENT_SENT, IMAP_TEMPLATE, OLD_IMAP_TEMPLATE, VERSION,
+)
 
 from .mails import MAILS
 
@@ -112,12 +120,50 @@ async def test_actions(hass: HomeAssistant, imap):
     assert hass.states.get(ALL).state == "0"
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "atvettem", {"id": "nincs"}, blocking=True)
+    # the test parcel can be tried again
+    await hass.services.async_call(DOMAIN, "teszt", blocking=True)
+    assert hass.states.get(TODAY).state == "1"
+
+
+async def test_mailbox_deleted_and_added_again(hass: HomeAssistant, imap):
+    mock_integration(hass, MockModule("imap"))  # the real one needs a package that is not installed here
+    await setup(hass, imap)
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, "missing_imap") is None
+    await hass.config_entries.async_remove(imap.entry_id)
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(DOMAIN, "missing_imap")
+
+    again = MockConfigEntry(domain="imap", title="minta@example.com", data={"server": "imap.example.com"})
+    again.add_to_hass(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert flow["data_schema"]({})["imap_entries"] == []  # the deleted one is not offered
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"imap_entries": [again.entry_id], "setup_imap": False, "show_codes": False}
+    )
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(DOMAIN, "missing_imap") is None
+    await mail(hass, again, "gls_today")
+    assert hass.states.get(TODAY).state == "1"
 
 
 async def test_card_served(hass: HomeAssistant, hass_client, imap):
     await setup(hass, imap)
     resp = await (await hass_client()).get(CARD_URL)
     assert resp.status == 200
+
+
+async def test_card_script_follows_the_entry(hass: HomeAssistant, imap):
+    with (
+        patch("custom_components.csomagfigyelo.add_extra_js_url") as add,
+        patch("custom_components.csomagfigyelo.remove_extra_js_url") as remove,
+    ):
+        await setup(hass, imap)
+        add.assert_called_once_with(hass, f"{CARD_URL}?v={VERSION}")
+        entry = hass.config_entries.async_entries(DOMAIN)[0]
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        remove.assert_called_once_with(hass, f"{CARD_URL}?v={VERSION}")
 
 
 async def test_mail_before_the_entry_is_ready(hass: HomeAssistant, imap):

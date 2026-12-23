@@ -54,7 +54,15 @@ _WINDOW = re.compile(
     re.I,
 )
 _DATE = r"(\d{4})[.\-/]\s?(\d{1,2})[.\-/]\s?(\d{1,2})"
-_COD = re.compile(r"utánvét(?:\s+összege?)?\s*:\s*(\d[\d ]*)", re.I)
+# 12990, 12 990 or 12.990 (a longer digit group is already the next number, such as the parcel's)
+_COD = re.compile(r"utánvét(?:\s+összege?)?\s*:\s*([1-9]\d{0,2}(?:[ .,]\d{3})+(?!\d)|\d+)", re.I)
+# "nem lett kézbesítve" also contains "kézbesítve"
+_FAILED = re.compile(
+    r"sikertelen\w* (?:kézbes|kiszáll|átad)|(?:kézbesítés|kiszállítás|átadás)\w* sikertelen"
+    r"|\bnem (?:\w+ ){0,2}?kézbesít(?:ve|ett|eni|ésre)"
+    r"|(?:not|n't) (?:be |been )?delivered|delivery (?:attempt )?(?:has )?failed|(?:failed|unsuccessful) delivery",
+    re.I,
+)
 _IGNORE = re.compile(r"számla érkezett|dinamikus csomagkövetés", re.I)  # invoices and newsletters
 # Mails about parcels the user has sent. "Minta Kft. által feladott" is an incoming one.
 _SENT = re.compile(
@@ -169,7 +177,7 @@ def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | Non
         return update
     if "kézbesítés ma" in subject:
         return out | {"allapot": MA_ERKEZIK}
-    if "kézbesítve" in subject:
+    if "kézbesítve" in subject and not _FAILED.search(subject):
         return out | {"allapot": KEZBESITVE}
     if "feldolgozása megkezdődött" in subject:
         return out | {"allapot": UTON, "nap": _day(text, "várhatóan")}
@@ -274,7 +282,9 @@ def _ups(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
 def _temu(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     """Temu's "out for delivery" can be days early, so it only counts as on the way."""
     out = {"id": _first(r"(PO-[\d-]{10,})", subject), "felado": "Temu"}
-    if re.search(r"rendelésed kézbesítés[eé]?ről", subject, re.I) or "kézbesítették" in text[:300]:
+    if re.search(r"rendelésed kézbesítés[eé]?ről", subject, re.I) or (
+        "kézbesítették" in text[:300] and not _FAILED.search(text[:300])
+    ):
         return out | {"allapot": KEZBESITVE}
     if re.search(r"kézbesítés alatt|kézbesítésre", subject, re.I):
         return out | {"allapot": UTON}
@@ -361,11 +371,15 @@ def _generic_sent(courier: str, subject: str, text: str) -> dict[str, Any] | Non
         r"(?:csomag\w*|küldemény\w*|azonosító\w*|nyomkövet\w+)\D{0,20}?\b([A-Z]{0,5}\d{8,26}[A-Z]{0,2})\b", subject, text)
     if not pid:
         return None
+    failed = False
     for part in (subject, text[:600]):
+        failed = failed or bool(_FAILED.search(part))
         for status, pattern in _GENERIC_SENT:
+            if failed and status == ATVETTE:
+                continue
             if re.search(pattern, part, re.I):
                 return {"id": pid, "allapot": status}
-    return None
+    return {"id": pid, "allapot": UTON} if failed else None  # the courier still has it
 
 
 _GENERIC: tuple[tuple[str, str], ...] = (
@@ -387,11 +401,15 @@ def _generic(subject: str, text: str, when: datetime, known: dict[str, Any] | No
          r"(?:csomagszám|azonosító|nyomkövet\w+|tracking number|waybill)\D{0,20}?([A-Z]{0,4}\d{8,26}[A-Z]{0,2})\b"),
         text, subject,
     )
+    failed = False
     for part in (subject, text[:600]):
+        failed = failed or bool(_FAILED.search(part))
         for status, pattern in _GENERIC:
+            if failed and status in (KEZBESITVE, MA_ERKEZIK):
+                continue
             if re.search(pattern, part, re.I):
                 return out | {"allapot": status}
-    return None
+    return out | {"allapot": UTON} if failed else None  # the courier still has it
 
 
 _RULES = {
@@ -431,7 +449,7 @@ def parse_mail(sender: str, subject: str, text: str, when: datetime) -> dict[str
         if not update.get("kesik") and (window := _WINDOW.search(text)):
             update["tol"], update["ig"] = window[1].zfill(5), window[2].zfill(5)
     if cod := (None if courier == "vinted" else _COD.search(text)):
-        if amount := int(cod[1].replace(" ", "") or 0):
+        if amount := int(re.sub(r"\D", "", cod[1])):
             update["utanvet"] = amount
     update.setdefault("futar_kod", courier)
     return {k: v for k, v in update.items() if v not in ("", None) or k == "id"}

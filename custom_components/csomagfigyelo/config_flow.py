@@ -16,11 +16,12 @@ IMAP_TEMPLATE_KEY = "custom_event_data_template"
 
 def _schema(hass: HomeAssistant, d: dict[str, Any]) -> vol.Schema:
     accounts = hass.config_entries.async_entries("imap")
+    known = [a.entry_id for a in accounts]
+    # a deleted mailbox is not among the options, so the form could not be saved with it
+    selected = [i for i in d.get(CONF_IMAP_ENTRIES, known) if i in known]
     return vol.Schema(
         {
-            vol.Required(
-                CONF_IMAP_ENTRIES, default=d.get(CONF_IMAP_ENTRIES, [a.entry_id for a in accounts])
-            ): selector.SelectSelector(
+            vol.Required(CONF_IMAP_ENTRIES, default=selected): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[selector.SelectOptionDict(value=a.entry_id, label=a.title) for a in accounts],
                     multiple=True,

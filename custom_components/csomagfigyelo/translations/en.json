@@ -65,6 +65,12 @@
       }
     }
   },
+  "issues": {
+    "missing_imap": {
+      "title": "A watched mailbox is missing",
+      "description": "A mailbox watched by the parcel tracker has been deleted from the IMAP integration. If you have added it again, select it in the parcel tracker's settings, otherwise its mails are not processed. If you no longer need it, just save the settings."
+    }
+  },
   "services": {
     "atvettem": {
       "name": "Received",

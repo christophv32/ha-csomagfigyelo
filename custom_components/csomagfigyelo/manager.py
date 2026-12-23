@@ -5,14 +5,25 @@ from datetime import datetime, timedelta
 import logging
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .book import ParcelBook
-from .const import CONF_IMAP_ENTRIES, CONF_SHOW_CODES, DOMAIN, EVENT_IMAP, EVENT_PARCEL, EVENT_SENT
+from .const import (
+    CONF_IMAP_ENTRIES,
+    CONF_SHOW_CODES,
+    DOMAIN,
+    EVENT_IMAP,
+    EVENT_PARCEL,
+    EVENT_SENT,
+    ISSUE_MISSING_IMAP,
+    TEST_PARCEL,
+)
 from .parser import MA_ERKEZIK, SENT, parse_mail
 
 _LOGGER = logging.getLogger(__name__)
@@ -40,6 +51,31 @@ class ParcelManager:
         self.entry.async_on_unload(self.hass.bus.async_listen(EVENT_IMAP, self.async_handle_mail))
         # midnight: "today" becomes yesterday; also drops the expired ones during the day
         self.entry.async_on_unload(async_track_time_change(self.hass, self._tick, minute=0, second=5))
+        self.entry.async_on_unload(
+            async_dispatcher_connect(self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._imap_changed)
+        )
+        self.entry.async_on_unload(lambda: ir.async_delete_issue(self.hass, DOMAIN, ISSUE_MISSING_IMAP))
+        self._check_accounts()
+
+    @callback
+    def _imap_changed(self, _change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        if entry.domain == "imap":
+            self._check_accounts()
+
+    @callback
+    def _check_accounts(self) -> None:
+        """A mailbox that was deleted and added again has a new id, so its mails would be dropped silently."""
+        if all(self.hass.config_entries.async_get_entry(account) for account in self._accounts):
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_MISSING_IMAP)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_MISSING_IMAP,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_MISSING_IMAP,
+        )
 
     @callback
     def async_add_listener(self, listener) -> Any:
@@ -95,7 +131,7 @@ class ParcelManager:
 
     @callback
     def async_received(self, pid: str) -> bool:
-        done = self.book.received(pid)
+        done = self.book.received(pid, dt_util.now())
         if done:
             self._save()
             self._refresh()
@@ -104,12 +140,13 @@ class ParcelManager:
     @callback
     def async_test(self) -> None:
         """A made-up courier mail for this afternoon, to try the card and the notifications."""
+        self.book.forget(TEST_PARCEL)  # so that it can be tried again
         now = dt_util.now()
         window = f"{now:%H}:00 - {now + timedelta(hours=3):%H}:00"
         self.async_process(
             "noreply@gls-hungary.com",
-            "GLS 1000000001 mai kézbesítése",
-            f"Tervezett kézbesítés: {window} Feladó: Teszt webshop Csomagszám: 1000000001",
+            f"GLS {TEST_PARCEL} mai kézbesítése",
+            f"Tervezett kézbesítés: {window} Feladó: Teszt webshop Csomagszám: {TEST_PARCEL}",
             now,
         )
 

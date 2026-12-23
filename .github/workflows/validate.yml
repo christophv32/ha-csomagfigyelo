@@ -14,7 +14,6 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands
 
   hassfest:
     runs-on: ubuntu-latest
@@ -23,11 +22,26 @@ jobs:
       - uses: home-assistant/actions/hassfest@master
 
   tests:
+    name: tests (Home Assistant ${{ matrix.home-assistant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - home-assistant: "2025.1"  # the minimum in hacs.json
+            python: "3.13"
+            packages: homeassistant==2025.1.0 pytest-homeassistant-custom-component==0.13.201 pycares==4.8.0
+          - home-assistant: newest
+            python: "3.14"
+            packages: pytest-homeassistant
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
-      - run: pip install pytest-homeassistant-custom-component home-assistant-frontend
+          python-version: ${{ matrix.python }}
+      - run: pip install ${{ matrix.packages }}
+      # the versions that this Home Assistant itself uses
+      - run: |
+          constraints=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / 'package_constraints.txt')")
+          pip install -c "$constraints" home-assistant-frontend habluetooth aiodns
       - run: python -m pytest -q tests

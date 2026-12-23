@@ -5,7 +5,7 @@ from pathlib import Path
 
 import voluptuous as vol
 
-from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
@@ -18,6 +18,7 @@ from .config_flow import setup_imap, uses_old_template
 from .const import CARD_URL, DOMAIN, EVENT_IMAP, SERVICE_RECEIVED, SERVICE_TEST, VERSION
 from .manager import ParcelManager
 
+CARD_SCRIPT = f"{CARD_URL}?v={VERSION}"
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -43,7 +44,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     card = Path(__file__).parent / "frontend" / "csomagfigyelo-card.js"
     await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card), True)])
-    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
 
     async def received(call: ServiceCall) -> None:
         if not _manager(hass).async_received(call.data["id"]):
@@ -69,12 +69,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for event in mails:
             manager.async_handle_mail(event)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    add_extra_js_url(hass, CARD_SCRIPT)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        remove_extra_js_url(hass, CARD_SCRIPT)
+    return unloaded
 
 
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:

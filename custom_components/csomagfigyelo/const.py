@@ -15,6 +15,9 @@ CARD_URL = f"/{DOMAIN}/csomagfigyelo-card.js"
 
 SERVICE_RECEIVED = "atvettem"
 SERVICE_TEST = "teszt"
+TEST_PARCEL = "1000000001"
+
+ISSUE_MISSING_IMAP = "missing_imap"
 
 # The IMAP integration passes on only the first 2048 characters of a mail, and most
 # couriers send large HTML mails. This template (evaluated on the full text) cuts out

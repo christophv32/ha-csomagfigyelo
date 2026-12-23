@@ -167,9 +167,9 @@ def test_order_codes_and_deadline():
 
 def test_received():
     book = book_with("fox_ready")
-    assert book.received("CLFOX100000000000001")
+    assert book.received("CLFOX100000000000001", NOW)
     assert book.items(NOW) == []
-    assert not book.received("nincs")
+    assert not book.received("nincs", NOW)
 
 
 def test_life_of_a_sent_parcel():
@@ -197,7 +197,7 @@ def test_same_parcel_in_both_directions():
     update = parse("fox_ready") | {"id": "CLFOX100000000000009"}
     book.apply(update, NOW)
     assert len(book.items(NOW)) == len(book.sent(NOW)) == 1
-    assert book.received("feladott-CLFOX100000000000009")
+    assert book.received("feladott-CLFOX100000000000009", NOW)
     assert (len(book.items(NOW)), len(book.sent(NOW))) == (1, 0)
 
 
@@ -211,3 +211,89 @@ def test_not_posted_in_time():
 
 def test_vinted_news_about_an_unknown_parcel():
     assert not book_with("vinted_way").parcels
+
+
+def test_received_does_not_come_back():
+    book = book_with("gls_locker")
+    later = NOW + timedelta(days=4)
+    book.received("1234567890", later)
+    for when in (later, later + timedelta(days=10)):
+        book.prune(when)
+        assert book.apply(parse("gls_locker"), NOW) is None  # the same mail read again
+        assert book.items(when, codes=True) == []
+    assert "kod" not in book.parcels["1234567890"]
+    book.prune(later + timedelta(days=22))
+    assert book.parcels == {}
+
+
+def test_next_parcel_without_number_after_received():
+    update = {"id": "", "futar_kod": "foxpost", "allapot": "atveheto"}
+    book = ParcelBook()
+    book.apply(update, NOW)
+    book.received("foxpost-atveheto", NOW + timedelta(hours=1))
+    assert book.apply(update, NOW) is None
+    assert book.apply(update, NOW + timedelta(days=1))
+    assert len(book.items(NOW + timedelta(days=1))) == 1
+
+
+def test_new_attempt_drops_the_old_window():
+    tomorrow = NOW + timedelta(days=1)
+    no_window = ("noreply@gls-hungary.com", "GLS 1234567890 mai kézbesítése", "Csomagszám: 1234567890")
+    book = book_with("gls_today")
+    book.apply(parse_mail(*no_window, NOW), NOW + timedelta(minutes=5))
+    assert book.items(NOW)[0]["idoablak"] == "11:00–14:00"  # same day: still valid
+    assert book.apply(parse_mail(*no_window, tomorrow), tomorrow)
+    assert book.items(tomorrow)[0]["idoablak"] == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [("12990 Ft", 12990), ("12 990 Ft", 12990), ("12.990 Ft", 12990), ("1.212.990 Ft", 1212990), ("2790,00 Ft", 2790),
+     ("12.990,00 Ft", 12990), ("0.0 Ft", None), ("0 1234567890", None), ("990 1234567890", 990)],
+)
+def test_cash_on_delivery(text, amount):
+    mail = ("noreply@gls-hungary.com", "GLS 1234567890 mai kézbesítése", f"Utánvét összege: {text} Csomagszám: 1234567890")
+    assert parse_mail(*mail, NOW).get("utanvet") == amount
+
+
+@pytest.mark.parametrize(
+    ("subject", "text", "status"),
+    [
+        ("Sikertelen kézbesítés", "", "uton"),
+        ("Értesítés", "Csomagodat ma nem kézbesítettük.", "uton"),
+        ("Értesítés", "A csomag nem lett kézbesítve.", "uton"),
+        ("Értesítés", "A csomagot nem sikerült kézbesíteni.", "uton"),
+        ("Your parcel could not be delivered", "", "uton"),
+        ("Sikertelen kézbesítés", "A csomag átvehető a csomagponton.", "atveheto"),
+        ("Csomagod kézbesítve", "", "kezbesitve"),
+        ("Csomagodat sikeresen kézbesítettük", "Ha nem kézbesítettük, írj nekünk.", "kezbesitve"),
+        ("Your parcel has been delivered", "", "kezbesitve"),
+    ],
+)
+def test_failed_delivery(subject, text, status):
+    update = parse_mail("noreply@sameday.hu", subject, f"{text} Csomagszám: 12345678901", NOW)
+    assert update["allapot"] == status
+
+
+def test_sent_parcel_taken_off_does_not_come_back():
+    book = book_with("fox_dropped")
+    later = NOW + timedelta(days=4)
+    assert book.received("feladott-CLFOX100000000000009", later)
+    book.prune(later)
+    assert book.apply(parse("fox_dropped"), NOW) is None
+    assert book.sent(later) == book.items(later) == []
+    assert "cimzett" not in book.parcels["feladott-CLFOX100000000000009"]
+
+
+def test_taken_off_in_both_directions():
+    book = book_with("fox_dropped")
+    book.apply(parse("fox_ready") | {"id": "CLFOX100000000000009"}, NOW)
+    assert book.received("CLFOX100000000000009", NOW)
+    assert (len(book.items(NOW)), len(book.sent(NOW))) == (0, 1)
+    assert book.received("CLFOX100000000000009", NOW)
+    assert book.sent(NOW) == []
+
+
+def test_failed_delivery_of_a_sent_parcel():
+    mail = ("noreply@dpd.hu", "Csomagod állapota", "Kedves Feladó! Csomagszám: 10000000000009 A csomag nem lett kézbesítve.")
+    assert parse_mail(*mail, NOW)["allapot"] == "uton"

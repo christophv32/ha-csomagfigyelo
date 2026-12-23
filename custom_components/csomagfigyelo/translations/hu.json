@@ -65,6 +65,12 @@
       }
     }
   },
+  "issues": {
+    "missing_imap": {
+      "title": "Hiányzik egy figyelt postafiók",
+      "description": "A csomagfigyelő egyik postafiókját törölték az IMAP integrációból. Ha újra hozzáadtad, jelöld be a csomagfigyelő beállításaiban, különben a leveleit nem dolgozza fel. Ha már nincs rá szükséged, csak mentsd el a beállításokat."
+    }
+  },
   "services": {
     "atvettem": {
       "name": "Átvettem",
