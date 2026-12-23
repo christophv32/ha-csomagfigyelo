@@ -22,14 +22,14 @@ Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag
 | Futár | Mit ismer fel |
 | --- | --- |
 | GLS | bejelentés, neked adták fel automatában, mai idősáv, automata + kód + határidő, kézbesítés |
-| Express One | feldolgozás, mai idősáv, késés, kézbesítés |
+| Express One | feldolgozás, mai idősáv, késés, sikertelen kézbesítés az új nappal, automata + kód + határidő, kézbesítés |
 | Foxpost | előértesítés, raktár, automata + kód + határidő, átvétel |
 | MPL (Magyar Posta) | feladás, mai idősáv, automata + kód + határidő, kézbesítés |
 | DPD | előkészítés, feladás, mai idősáv, kézbesítés |
 | Packeta | úton, átvehető + kód + határidő |
 | AlzaBox | átvehető + kód + határidő, átvétel |
 | Kifli.hu | rendelés a nappal és az idősávval, kiszállítás |
-| Allegro | úton + a várható nap, késés, ma érkezik – és a DPD, a Foxpost, a Packeta és az MPL levelei, amelyeket az Allegro küld tovább |
+| Allegro | úton + a várható nap, késés, ma érkezik – és a DPD, a Foxpost, a Packeta, az MPL és az Express One levelei, amelyeket az Allegro küld tovább |
 | Gebrüder Weiss, UPS, Temu, Eurodis | úton, illetve a várható nap |
 | Sameday, DHL, FedEx | ⚠️ csak általános kulcsszavak alapján, valódi levélen még nem ellenőrizve |
 

@@ -45,6 +45,33 @@ MAILS = {
         "20 perc múlva (2027.01.15 dátummal, 15:30 időponthoz képest)"),
     "eo_done": ("ertesites@expressone.hu", "Küldemény kézbesítve",
         "Tisztelt Minta Mária! Minta Áruház által 158000000000000000000001 (Ref. nr.: 1) számon feladott küldemény átadásra került."),
+    "eo_box_depot": ("ertesitesek@allegromail.com", "Express One értesítő 2027.01.14.",
+        "Tisztelt Minta Mária! Értesítjük, hogy a(z) Allegro International Marketplace partnerünk az Ön részére kézbesítendő, 1 darab "
+        "csomagból álló küldeményének feldolgozását megkezdtük a központi raktárunkban ( fizikálisan érkeztettük ). A kapott információ "
+        "alapján, várhatóan 2027-01-15 napon kézbesítjük azt/azokat Önnek. A küldeményt a következő küldeményszámon tartjuk nyilván: "
+        "158000000000000000000002 Ref. nr.: A000B1CDE2 Kézbesítési adatok: Név: ExoBox - Budapest, Minta tér 1. - Mintabolt Cím: Budapest Minta tér 1. 1111 Megközelíthetőség "
+        "A küldemény átvételekor fizetendő összeg: 0 Ft. Honlap: www.expressone.hu"),
+    "eo_box_failed": ("ertesitesek@allegromail.com", "Sikertelen kézbesítés – új kísérlet holnap",
+        "Tisztelt Minta Mária! Rendszerünk nyilvántartása szerint a(z) Allegro International Marketplace partnerünk által, az Ön részére "
+        "feladott 1 csomagból álló küldemény a mai napon nem került kézbesítésre. Az átvételi pont adatai: Név: ExoBox - Budapest, Minta tér 1. - Mintabolt Cím: Budapest Minta tér 1. 1111 Megközelíthetőség "
+        "A küldeményt a következő küldeményszámon tartjuk nyilván: 158000000000000000000002 Ref. nr.: A000B1CDE2 A kézbesítés "
+        "sikertelenségének oka: Feldolgozás folyamatban A küldemény kézbesítését a 2027-01-16 munkanapon kíséreljük meg. "
+        "A http://tracking.expressone.hu/ linkre kattintva"),
+    "eo_box_today": ("ertesitesek@allegromail.com", "Csomag úton az automatába – ma érkezik",
+        "Tisztelt Minta Mária! Értesítjük, hogy a(z) Allegro International Marketplace partnerünk által az Ön részére feladott 1 darab "
+        "csomagból álló küldeményt futárunk a mai napon kézbesítésre átvette: 158000000000000000000002 Ref. nr.: A000B1CDE2 "
+        "A küldeményt futárunk a mai napon előreláthatóan 15:23-17:23 óra között az alábbi csomagautomatába szállítja ki: "
+        "Az átvételi pont adatai: Név: ExoBox - Budapest, Minta tér 1. - Mintabolt Cím: Budapest Minta tér 1. 1111 Megközelíthetőség E-mail: ugyfelszolgalat@expressone.hu"),
+    "eo_box_ready": ("ertesitesek@allegromail.com", "Csomagja átvehető az automatában",
+        "Tisztelt Minta Mária! Az Ön 158000000000000000000002 (Ref. nr.: A000B1CDE2) számú Allegro International Marketplace csomagja "
+        "átvételre készen áll az alábbi átvevőhelyen: ExoBox - Budapest, Minta tér 1. - Mintabolt Az átvételhez szükséges nyitókód: 123456 "
+        "Csomagját legkésőbb az alábbi időpontig veheti át: 2027-01-18 14:31:43 Az átvételi pont adatai: Cím: Nyitvatartás: "
+        "ExoBox - Budapest, Minta tér 1. - Mintabolt Budapest Minta tér 1. 1111 Hétfő: 00:00-23:59 Kedd: 00:00-23:59 "
+        "http://tracking.expressone.hu/"),
+    "eo_home_depot": ("ertesites@expressone.hu", "Express One értesítő 2027.01.14.",
+        "Értesítjük, hogy a(z) Minta Áruház partnerünk küldeményének feldolgozását megkezdtük, várhatóan 2027-01-15 napon kézbesítjük. "
+        "158000000000000000000001 Kézbesítési adatok: Név: Minta Mária Cím: Budapest Minta utca 2. 1111"),
+    "eo_no_number": ("ertesites@expressone.hu", "Újdonság: csomagod átvehető lesz automatában is", "Próbáld ki az ExoBoxot!"),
     "fox_way": ("no-reply@foxpost.hu", "Csomagod már a raktárunkban van",
         f"{NAME} Csomagod, amelyet Minta Kft. adott fel számodra, már raktárunkban van, hamarosan kiszállításra kerül ide: "
         "FOXPOST A-BOX Minta utca Amint átvehető csomagod, elküldjük a kódod. azonosítószáma: CLFOX100000000000001"),
