@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "csomagfigyelo"
-VERSION = "0.4.0b1"
+VERSION = "0.4.0"
 
 CONF_IMAP_ENTRIES = "imap_entries"
 CONF_SETUP_IMAP = "setup_imap"
