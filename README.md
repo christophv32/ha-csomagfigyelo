@@ -21,7 +21,7 @@ Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag
 
 | Futár | Mit ismer fel |
 | --- | --- |
-| GLS | bejelentés, mai idősáv, automata + kód + határidő, kézbesítés |
+| GLS | bejelentés, neked adták fel automatában, mai idősáv, automata + kód + határidő, kézbesítés |
 | Express One | feldolgozás, mai idősáv, késés, kézbesítés |
 | Foxpost | előértesítés, raktár, automata + kód + határidő, átvétel |
 | MPL (Magyar Posta) | feladás, mai idősáv, automata + kód + határidő, kézbesítés |
