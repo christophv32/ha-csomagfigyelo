@@ -5,9 +5,10 @@ const COURIER = {
   mpl: ["MPL", "#00856f", "#fff"], dpd: ["DPD", "#dc0032", "#fff"], packeta: ["PKT", "#ba1b02", "#fff"],
   alza: ["ALZ", "#5a9e1f", "#fff"], gw: ["GW", "#f39200", "#1d1d1b"], ups: ["UPS", "#5b3a1e", "#ffb500"],
   temu: ["TEM", "#fb7701", "#fff"], eurodis: ["EUR", "#0a4f9e", "#fff"], sameday: ["SMD", "#d0112b", "#fff"],
-  dhl: ["DHL", "#ffcc00", "#d40511"], fedex: ["FDX", "#4d148c", "#ff6200"],
+  dhl: ["DHL", "#ffcc00", "#d40511"], fedex: ["FDX", "#4d148c", "#ff6200"], vinted: ["VIN", "#007782", "#fff"],
 };
-const STEP = { bejelentve: 1, uton: 2, ma_erkezik: 3, atveheto: 4, kezbesitve: 4 };
+const STEP = { bejelentve: 1, uton: 2, ma_erkezik: 3, atveheto: 4, kezbesitve: 4,
+  feladando: 0, feladva: 1, uton_ki: 2, atvetelre_var: 3, atvette: 4 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const mins = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 const DAYS = ["vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat"];
@@ -15,16 +16,21 @@ const DAYS = ["vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek
 class CsomagfigyeloCard extends HTMLElement {
   static getStubConfig() { return {}; }
 
+  // "in": what I am waiting for (with my own parcels below), "out": only what I have sent
+  static get kind() { return "in"; }
+
   static getConfigForm() {
-    const labels = { title: "Cím", timeline: "Idővonal a mai csomagokról", hide_empty: "Elrejtés, ha nincs csomag",
+    const main = this.kind === "in";
+    const labels = { sent: "Az általam feladott csomagok is", title: "Cím", timeline: "Idővonal a mai csomagokról", hide_empty: "Elrejtés, ha nincs csomag",
       max: "Legfeljebb ennyi csomag", design: "Megjelenés" };
     return {
       schema: [
         { name: "title", selector: { text: {} } },
         { name: "design", selector: { select: { mode: "dropdown", options: [
           { value: "szines", label: "Színes" }, { value: "tema", label: "A felület témája szerint" }] } } },
+        ...(main ? [{ name: "sent", default: true, selector: { boolean: {} } }] : []),
         { type: "grid", name: "", schema: [
-          { name: "timeline", default: true, selector: { boolean: {} } },
+          ...(main ? [{ name: "timeline", default: true, selector: { boolean: {} } }] : []),
           { name: "hide_empty", selector: { boolean: {} } }] },
         { name: "max", selector: { number: { min: 1, max: 20, mode: "box" } } },
       ],
@@ -32,26 +38,44 @@ class CsomagfigyeloCard extends HTMLElement {
     };
   }
 
-  setConfig(config) { this._config = { title: "Csomagjaim", timeline: true, max: 10, design: "szines", ...config }; this._key = ""; if (this._hass) this.hass = this._hass; }
+  setConfig(config) { this._config = { title: this.constructor.kind === "in" ? "Csomagjaim" : "Feladott csomagjaim", sent: true, timeline: true, max: 10, design: "szines", ...config }; this._key = ""; if (this._hass) this.hass = this._hass; }
   getCardSize() { return 5; }
   connectedCallback() { this._timer = setInterval(() => { this._key = ""; if (this._hass) this.hass = this._hass; }, 60000); }
   disconnectedCallback() { clearInterval(this._timer); }
 
   set hass(hass) {
     this._hass = hass;
-    const id = this._config.entity || Object.values(hass.entities || {})
-      .find((e) => e.platform === PLATFORM && e.translation_key === "parcels")?.entity_id;
-    const state = id && hass.states[id];
-    const key = JSON.stringify([id, state?.last_updated, this._config]);
+    const find = (k) => hass.states[Object.values(hass.entities || {})
+      .find((e) => e.platform === PLATFORM && e.translation_key === k)?.entity_id];
+    const own = this._config.entity && hass.states[this._config.entity];
+    const out = this.constructor.kind === "out";
+    const state = own || find(out ? "sent" : "parcels"), sent = !out && this._config.sent ? find("sent") : undefined;
+    const key = JSON.stringify([state?.entity_id, state?.last_updated, sent?.last_updated, this._config]);
     if (key === this._key) return;
     this._key = key;
-    this._render(state);
+    if (out) this._renderSent(state); else this._render(state, sent);
   }
 
-  _render(state) {
-    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+  _renderSent(state) {
     const items = state?.attributes.csomagok || [];
-    this.style.display = this._config.hide_empty && !items.length ? "none" : "";
+    const count = (...s) => items.filter((i) => s.includes(i.allapot)).length;
+    const post = count("feladando"), way = count("feladva", "uton"), wait = count("atvetelre_var");
+    const head = !state ? "Nincs beállítva a Csomagfigyelő"
+      : post ? (post > 1 ? `${post} csomagot kell feladnod` : "Egy csomagot kell feladnod")
+      : way ? `${way} csomag úton a címzetthez`
+      : wait ? (wait > 1 ? `${wait} csomag vár a címzettre` : "Egy csomag vár a címzettre")
+      : items.length ? "Mindet átvették" : "Nincs úton feladott csomagod";
+    const also = post && way ? `és ${way} már úton van` : "";
+    this._draw(items, "ki", head, also, `<div class="road calm"><i class="van">${VAN}</i></div>`, this._list(items, (i) => this._rowSent(i)));
+  }
+
+  _list(items, row) {
+    const n = this._config.max;
+    return items.slice(0, n).map(row).join("") + (items.length > n ? `<div class="more">és még ${items.length - n}</div>` : "");
+  }
+
+  _render(state, sentState) {
+    const items = state?.attributes.csomagok || [], sent = sentState?.attributes.csomagok || [];
     const today = items.filter((i) => i.allapot === "ma_erkezik");
     const pickup = items.filter((i) => i.allapot === "atveheto");
     const active = items.filter((i) => i.allapot !== "kezbesitve").length;
@@ -59,14 +83,20 @@ class CsomagfigyeloCard extends HTMLElement {
       : today.length ? (today.length > 1 ? `Ma ${today.length} csomag érkezik` : "Ma csomag érkezik")
       : pickup.length ? (pickup.length > 1 ? `${pickup.length} csomag vár rád` : "Egy csomag vár rád")
       : active ? `${active} csomag úton` : "Most nem vársz csomagot";
-    root.innerHTML = `<style>${CSS}</style><ha-card class="${esc(this._config.design)}">
+    this._draw([...items, ...sent], "", head, today.map((i) => i.felado || i.futar).join(" · "),
+      this._config.timeline && today.length ? this._timeline(today) : `<div class="road calm"><i class="van">${VAN}</i></div>`,
+      this._list(items, (i) => this._row(i))
+        + (sent.length ? `<div class="sec"><ha-icon icon="mdi:package-up"></ha-icon>Feladott csomagjaim</div>${this._list(sent, (i) => this._rowSent(i))}` : ""));
+  }
+
+  _draw(all, cls, head, sub, road, list) {
+    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    this.style.display = this._config.hide_empty && !all.length ? "none" : "";
+    root.innerHTML = `<style>${CSS}</style><ha-card class="${esc(this._config.design)} ${cls}">
       <div class="hero"><div class="sky"></div>
         <div class="txt"><div class="t">${esc(this._config.title)}</div><div class="h">${head}</div>
-          ${today.length ? `<div class="s">${today.map((i) => esc(i.felado || i.futar)).join(" · ")}</div>` : ""}</div>
-        ${this._config.timeline && today.length ? this._timeline(today) : `<div class="road calm"><i class="van">${VAN}</i></div>`}
-      </div>
-      <div class="list">${items.slice(0, this._config.max).map((i) => this._row(i)).join("")}
-      ${items.length > this._config.max ? `<div class="more">és még ${items.length - this._config.max}</div>` : ""}</div></ha-card>`;
+          ${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div>${road}</div>
+      <div class="list">${list}</div></ha-card>`;
     root.querySelectorAll("[data-done]").forEach((b) => b.addEventListener("click", () => {
       b.disabled = true; this._hass.callService(PLATFORM, "atvettem", { id: b.dataset.done });
     }));
@@ -105,6 +135,23 @@ class CsomagfigyeloCard extends HTMLElement {
       ${done || step < 3 ? "" : `<button data-done="${esc(i.id)}" title="Átvettem"><ha-icon icon="mdi:check"></ha-icon></button>`}</div></div></div>`;
   }
 
+  _rowSent(i) {
+    const [abbr, bg, fg] = COURIER[i.futar_kod] || [esc(i.futar.slice(0, 3).toUpperCase()), "#777", "#fff"];
+    const step = STEP[i.allapot === "uton" ? "uton_ki" : i.allapot];
+    const sub = [i.futar];
+    if (i.targy && i.cimzett) sub.push(i.cimzett);
+    if (i.hely) sub.push(i.hely);
+    if (i.utanvet) sub.push(`utánvét ${i.utanvet.toLocaleString("hu-HU")} Ft`);
+    const note = i.hatarido ? this._until(i.hatarido) : i.varhato ? `várhatóan ${i.varhato}` : "";
+    return `<div class="row sent ${i.allapot}"><div class="logo" style="background:${bg};color:${fg}">${abbr}</div>
+      <div class="mid"><div class="n">${esc(i.targy || i.cimzett || i.id)}</div><div class="d">${sub.map(esc).join(" · ")}</div>
+      <div class="steps">${[1, 2, 3, 4].map((s) => `<i class="${s <= step ? "on" : ""}"></i>`).join("")}</div>
+      ${i.kod ? `<button class="code"><ha-icon icon="mdi:lock-outline"></ha-icon><span class="hid">Feladókód mutatása</span><span class="val">${esc(i.kod)}</span></button>` : ""}</div>
+      <div class="end"><div class="when"><b>${esc(i.allapot_szoveg)}</b>${note ? `<em>${esc(note)}</em>` : ""}</div><div class="act">
+      ${i.kovetes ? `<a href="${esc(i.kovetes)}" target="_blank" rel="noreferrer" title="Nyomkövetés"><ha-icon icon="mdi:map-search-outline"></ha-icon></a>` : ""}
+      <button data-done="feladott-${esc(i.id)}" title="Levétel a listáról"><ha-icon icon="mdi:close"></ha-icon></button></div></div></div>`;
+  }
+
   _left(i) {
     if (!i.ig) return "";
     const d = new Date(); const n = d.getHours() * 60 + d.getMinutes(); const a = mins(i.tol || i.ig), b = mins(i.ig);
@@ -123,6 +170,7 @@ const VAN = `<svg viewBox="0 0 64 36"><path d="M2 6a4 4 0 0 1 4-4h32v26H2z" fill
 const CSS = `
 ha-card{overflow:hidden;container-type:inline-size}
 .hero{position:relative;padding:18px 18px 0;color:#fff;background:linear-gradient(135deg,#ff8a3d,#e2476b 55%,#7a3fc4)}
+.ki .hero{background:linear-gradient(135deg,#1fb6a6,#1f7fc4 55%,#3b4fb8)}
 .tema .hero{background:none;color:var(--primary-text-color)}
 .sky{position:absolute;inset:0;background:radial-gradient(circle at 88% 12%,rgba(255,255,255,.35),transparent 38%);pointer-events:none}
 .tema .sky{display:none}
@@ -145,6 +193,8 @@ ha-card{overflow:hidden;container-type:inline-size}
 .d{font-size:12.5px;color:var(--secondary-text-color);line-height:1.35;overflow-wrap:anywhere}
 .steps{display:flex;gap:4px;margin-top:8px;max-width:190px}.steps i{flex:1;height:4px;border-radius:2px;background:var(--divider-color)}
 .steps .on{background:#e2476b}.atveheto .on{background:#2fa66a}.kezbesitve .on{background:var(--secondary-text-color)}
+.sent .on{background:#1f8fc4}.atvette .on{background:#2fa66a}.atvette .when b{color:#2fa66a}.sent .code{border-color:#1f8fc4}
+.sec{display:flex;align-items:center;gap:8px;padding:12px 16px 6px;font-size:13px;font-weight:600;color:var(--secondary-text-color);border-top:1px solid var(--divider-color);--mdc-icon-size:18px}.sec:first-child{border-top:0}
 .end{flex:none;text-align:right;max-width:45%}.when b{display:block;font-size:15px;color:var(--primary-text-color)}
 .atveheto .when b{color:#2fa66a}.when em{display:block;font-style:normal;font-size:12px;color:var(--secondary-text-color);margin-top:1px}
 .when .late{color:var(--error-color,#db4437);font-weight:600}.when .now{color:#e2476b;font-weight:600}
@@ -158,10 +208,17 @@ ha-card{overflow:hidden;container-type:inline-size}
 `;
 
 // Home Assistant swaps the element registry while it starts, so register once more afterwards.
-const register = () => { if (!customElements.get("csomagfigyelo-card")) customElements.define("csomagfigyelo-card", class extends CsomagfigyeloCard {}); };
+const CARDS = {
+  "csomagfigyelo-card": [CsomagfigyeloCard, "Magyar csomagfigyelő", "Mikor jön a futár, és hol vár rád csomag."],
+  "csomagfigyelo-feladott-card": [class extends CsomagfigyeloCard { static get kind() { return "out"; } },
+    "Magyar csomagfigyelő – feladott csomagok", "Hol tart, amit te küldtél el másnak."],
+};
+const register = () => Object.entries(CARDS).forEach(([type, [base]]) => {
+  if (!customElements.get(type)) customElements.define(type, class extends base {});
+});
 register();
 customElements.whenDefined("home-assistant").then(register);
 window.customCards = window.customCards || [];
-if (!window.customCards.some((c) => c.type === "csomagfigyelo-card")) {
-  window.customCards.push({ type: "csomagfigyelo-card", name: "Magyar csomagfigyelő", description: "Mikor jön a futár, és hol vár rád csomag.", preview: true });
-}
+Object.entries(CARDS).forEach(([type, [, name, description]]) => {
+  if (!window.customCards.some((c) => c.type === type)) window.customCards.push({ type, name, description, preview: true });
+});
