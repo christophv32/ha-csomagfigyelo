@@ -213,6 +213,8 @@ design: szines         # szines | tema (a felületed színei)
 timeline: true         # idővonal a mai csomagokról
 hide_empty: false      # elrejtés, ha nincs csomag
 max: 10
+# mailboxes:           # csak ezek a postafiókok (elhagyva mind)
+#   - en@pelda.hu
 ```
 
 A térkép ikon a futár nyomkövető oldalát nyitja meg, a pipa (a feladottaknál az X) leveszi a csomagot a listáról.
@@ -231,6 +233,25 @@ title: Feladott csomagjaim
 design: szines
 hide_empty: true
 max: 10
+```
+
+### Mindenkinek a saját csomagjai
+
+Ha több postafiókot figyelsz (például a tiédet és a párodét), mindenkinek lehet saját kártyája, így a meglepetés is meglepetés marad:
+
+<img src="images/postafiokok.png" alt="Két kártya, mindegyiken csak az egyik postafiók csomagjai" width="640">
+
+1. Vegyél fel két kártyát. Mindkettőnek a szerkesztőjében jelöld be a **Csak ezek a postafiókok** alatt, kinek a leveleit mutassa. Ez a sor csak akkor látszik, ha legalább két postafiókot figyelsz.
+2. A kártya szerkesztőjének **Láthatóság** fülén add hozzá a **Felhasználó** feltételt, és válaszd ki, ki lássa.
+
+Ha már használtad a csomagfigyelőt, futtasd le egyszer a **Régi levelek beolvasása** műveletet: a korábbi csomagokról így derül ki, melyik postafiókhoz tartoznak. Addig a szűrt kártyákon nem látszanak.
+
+⚠️ Ez a kíváncsi tekintet ellen véd, nem titkosítás. Az érzékelők minden csomagot tartalmaznak, ezért aki az entitások között keresgél, megtalálhatja őket. A közös kártyáról és az összes csomagra szóló értesítésekről is gondoskodj.
+
+Értesítés csak a saját csomagjaidról: tedd be ezt is a lenti automatizmus feltételei közé.
+
+```yaml
+  - "{{ 'en@pelda.hu' in trigger.event.data.postafiokok }}"
 ```
 
 ## Értesítések
@@ -298,7 +319,7 @@ actions:
 
 | Entitás | Tartalom |
 | --- | --- |
-| `sensor.csomagfigyelo_csomagok` | az összes érkező csomag száma, a `csomagok` attribútumban a lista |
+| `sensor.csomagfigyelo_csomagok` | az összes érkező csomag száma, a `csomagok` attribútumban a lista, csomagonként a `postafiokok` mezővel |
 | `sensor.csomagfigyelo_ma_erkezo_csomagok` | a ma érkezők, az `osszefoglalo` attribútumban egy sorban |
 | `sensor.csomagfigyelo_atveheto_csomagok` | automatában vagy átvevőponton várók |
 | `sensor.csomagfigyelo_feladott_csomagok` | amit te adtál fel, és még nem vették át |
