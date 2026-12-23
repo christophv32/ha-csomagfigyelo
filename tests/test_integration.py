@@ -264,7 +264,8 @@ async def test_old_mails(hass: HomeAssistant, imap, monkeypatch):
     today, before = now.replace(hour=7), now.replace(day=13)
     folders = {
         "Csomag": [("gls_today", today)],
-        "INBOX": [("gls_today", today), ("dpd_done", today), ("dpd_new", before), ("fox_ready", before)],
+        "INBOX": [("gls_today", today), ("dpd_done", today), ("dpd_new", before), ("fox_ready", before),
+                  ("allegro_mpl_ready", before)],
     }
     asked, closed = [], []
 
@@ -275,7 +276,9 @@ async def test_old_mails(hass: HomeAssistant, imap, monkeypatch):
 
         async def search(self, criteria, charset=None):
             asked.append(criteria)
-            hits = [str(n) for n, (name, _) in enumerate(self.mails, 1) if criteria.endswith(f'"{MAILS[name][0].split("@")[1]}"')]
+            # like Gmail: only a whole address or a whole domain is found
+            term = criteria.split('"')[1]
+            hits = [str(n) for n, (name, _) in enumerate(self.mails, 1) if term in (MAILS[name][0], MAILS[name][0].split("@")[1])]
             return Response("OK", [" ".join(hits).encode(), b"done"] if hits else [b"done"])
 
         async def fetch(self, number, what):
@@ -294,7 +297,7 @@ async def test_old_mails(hass: HomeAssistant, imap, monkeypatch):
     hass.bus.async_listen(EVENT_PARCEL, callback(lambda e: events.append(e.data)))
     await setup(hass, imap)
     result = await hass.services.async_call(DOMAIN, "regi_levelek", {"napok": 5}, blocking=True, return_response=True)
-    assert result == {"levelek": 4, "csomagok": 3, "feladott": 0}
+    assert result == {"levelek": 5, "csomagok": 4, "feladott": 0}
     assert hass.states.get(TODAY).attributes["osszefoglalo"] == "GLS (11:00–14:00)"
     assert asked[0].startswith("SINCE 10-Jan-2027 ") and closed and events == []
 

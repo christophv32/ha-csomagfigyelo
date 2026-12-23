@@ -51,7 +51,8 @@ COURIERS: dict[str, dict[str, Any]] = {
     "vinted": {"name": "Vinted", "domains": ("vinted.hu", "vinted.com"), "track": ""},
     # a marketplace: it writes about the parcel, and passes on the mails of the courier
     "allegro": {"name": "Allegro", "domains": ("allegro.com", "allegro.hu", "allegromail.com"), "track": "",
-                "from": ("ertesitesek@allegro",)},  # the rest is a lot of news
+                # the rest is a lot of news; whole addresses, because Gmail does not search for a part of a word
+                "from": ("ertesitesek@allegro.com", "ertesitesek@allegro.hu", "ertesitesek@allegromail.com")},
 }
 _SHOPS = ("alza", "temu", "kifli", "vinted", "allegro")
 _COURIER_DOMAIN = re.compile("|".join(
