@@ -421,3 +421,20 @@ def test_details_taken_off_before_the_update_are_dropped():
 def test_failed_delivery_of_a_sent_parcel():
     mail = ("noreply@dpd.hu", "Csomagod állapota", "Kedves Feladó! Csomagszám: 10000000000009 A csomag nem lett kézbesítve.")
     assert parse_mail(*mail, NOW)["allapot"] == "uton"
+
+
+def test_mailbox_of_a_parcel_known_from_before():
+    """Lists made by the earlier versions get it from the same mail read again."""
+    book = book_with("gls_today")
+    assert book.items(NOW)[0]["postafiokok"] == []
+    assert book.apply(parse("gls_today") | {"postafiok": "a@example.com"}, NOW - timedelta(minutes=1)) is None
+    assert book.items(NOW)[0]["postafiokok"] == ["a@example.com"]
+
+
+def test_mail_without_number_finds_the_parcel_of_its_own_mailbox():
+    book = ParcelBook()
+    for pid, box in (("CLFOX1", "a@example.com"), ("CLFOX2", "b@example.com")):
+        book.apply({"id": pid, "futar_kod": "foxpost", "allapot": "atveheto", "postafiok": box}, NOW)
+    done = NOW + timedelta(hours=1)
+    book.apply({"id": "", "futar_kod": "foxpost", "allapot": "kezbesitve", "postafiok": "b@example.com"}, done)
+    assert {i["id"]: i["allapot"] for i in book.items(done)} == {"CLFOX1": "atveheto", "CLFOX2": "kezbesitve"}

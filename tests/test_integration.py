@@ -304,3 +304,25 @@ async def test_old_mails(hass: HomeAssistant, imap, monkeypatch):
     monkeypatch.setattr(coordinator, "connect_to_server", fail)
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(DOMAIN, "regi_levelek", blocking=True)
+
+
+async def test_whose_parcel_it_is(hass: HomeAssistant, imap):
+    """Every parcel and event has the mailbox that the mail came to."""
+    other = MockConfigEntry(domain="imap", title="Masik", data={"server": "imap.example.com", "username": "masik@example.com"})
+    other.add_to_hass(hass)
+    events = []
+    hass.bus.async_listen(EVENT_PARCEL, callback(lambda e: events.append((e.data["futar"], e.data["postafiokok"]))))
+    await setup(hass, imap, imap_entries=[imap.entry_id, other.entry_id])
+    await mail(hass, imap, "gls_today")
+    await mail(hass, other, "dpd_today")
+    assert events == [("GLS", ["minta@example.com"]), ("DPD", ["masik@example.com"])]
+    state = hass.states.get(ALL)
+    assert state.attributes["postafiokok"] == ["minta@example.com", "masik@example.com"]
+    await mail(hass, other, "gls_today")  # both of them got the mail
+    boxes = {i["futar"]: i["postafiokok"] for i in hass.states.get(ALL).attributes["csomagok"]}
+    assert boxes == {"GLS": ["minta@example.com", "masik@example.com"], "DPD": ["masik@example.com"]}
+
+    await hass.services.async_call(DOMAIN, "teszt", blocking=True)  # on everybody's card
+    (item,) = [i for i in hass.states.get(ALL).attributes["csomagok"] if i["felado"] == "Teszt webshop"]
+    assert sorted(item["postafiokok"]) == ["masik@example.com", "minta@example.com"]
+    assert events[-1][0] == "GLS" and len(events[-1][1]) == 2
