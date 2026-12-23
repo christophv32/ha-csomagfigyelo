@@ -110,6 +110,8 @@ async def test_actions(hass: HomeAssistant, imap):
     assert hass.states.get(TODAY).state == "1"
     await hass.services.async_call(DOMAIN, "atvettem", {"id": "1000000001"}, blocking=True)
     assert hass.states.get(ALL).state == "0"
+    await hass.services.async_call(DOMAIN, "teszt", blocking=True)  # again, after it was ticked off
+    assert hass.states.get(TODAY).state == "1"
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "atvettem", {"id": "nincs"}, blocking=True)
 
