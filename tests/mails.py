@@ -11,6 +11,14 @@ MAILS = {
         f"{NAME} Ezúton értesítünk, hogy 1234567890 számú csomagodat elhelyeztük. GLS Automata: GLS Automata Minta tér "
         "1111 Budapest Minta tér 1 [Automata megnyitása térképen](https://m.example) Nyitókód: 123456 "
         "Átvételi határidő: 2027.01.20 Ha nem veszed át Feladó: Minta Bolt Felhívjuk a figyelmedet"),
+    "gls_posted": ("noreply@gls-hungary.com", "GLS Csomagja érkezik/GLS Parcel delivery",
+        "***For english version please scroll down*** Tisztelt Címzett! Ezúton értesítjük, hogy 1234567890 csomagszámon "
+        "csomagot adtak fel Önnek, melyet a futárunk felvett a GLS Automatából. "
+        "Feladó neve és címe: Minta Mária, Minta utca 2. 1111 Budapest Címzett neve és címe: GLS Automata Minta Market, "
+        "Minta tér 1. 1111 Budapest Utánvét összege: 0 A belföldi csomagot a következő munkanapon megkíséreljük kézbesíteni "
+        "Önnek. Nemzetközi szállítás több napot vesz igénybe. A csomagot a 1234567890 csomagszámon tudja nyomon követni "
+        "(https://gls.example). Dear Addressee, Please be informed that a parcel with the parcel number 1234567890 has been "
+        "dispatched to you and has been picked up by our courier from the GLS ParcelLocker."),
     "gls_survey": ("noreply@gls-hungary.com", "GLS elégedettségi kérdőív",
         '<html><body>Kedves Címzett! <a href="https://q.example/?shippingRole=consignee&parcel_id=1234567890">Kitöltöm</a></body></html>'),
     "gls_order": ("doNotReply@gls-hungary.com", "Sikeres megrendelés | Order successful",

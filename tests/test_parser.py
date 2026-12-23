@@ -24,6 +24,8 @@ def parse(name, when=NOW):
         ("gls_today", {"id": "1234567890", "felado": "Minta Bolt", "allapot": "ma_erkezik", "nap": TODAY, "tol": "11:00", "ig": "14:00", "utanvet": 12990}),
         ("gls_locker", {"id": "1234567890", "felado": "Minta Bolt", "allapot": "atveheto", "kod": "123456", "hatarido": "2027-01-20T23:59",
                         "hely": "GLS Automata Minta tér 1111 Budapest Minta tér 1"}),
+        ("gls_posted", {"id": "1234567890", "felado": "Minta Mária", "allapot": "uton",
+                        "hely": "GLS Automata Minta Market, Minta tér 1. 1111 Budapest"}),
         ("gls_survey", {"id": "1234567890", "allapot": "kezbesitve"}),
         ("eo_processing", {"id": "158000000000000000000001", "felado": "Minta Áruház", "allapot": "uton", "nap": "2027-01-16"}),
         ("eo_today", {"id": "158000000000000000000001", "felado": "Minta Áruház", "allapot": "ma_erkezik", "nap": TODAY, "tol": "13:22", "ig": "15:22"}),
