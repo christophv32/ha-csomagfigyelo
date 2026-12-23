@@ -5,17 +5,18 @@ from pathlib import Path
 
 import voluptuous as vol
 
-from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components import persistent_notification
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
-from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
+from homeassistant.core import Event, HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
+from .card import async_add_card, async_remove_card
 from .config_flow import setup_imap, uses_old_template
-from .const import CARD_URL, DOMAIN, EVENT_IMAP, SERVICE_RECEIVED, SERVICE_TEST, VERSION
+from .const import CARD_URL, DOMAIN, EVENT_IMAP, SERVICE_OLD_MAILS, SERVICE_RECEIVED, SERVICE_TEST, VERSION
 from .manager import ParcelManager
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -43,7 +44,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     card = Path(__file__).parent / "frontend" / "csomagfigyelo-card.js"
     await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card), True)])
-    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
 
     async def received(call: ServiceCall) -> None:
         if not _manager(hass).async_received(call.data["id"]):
@@ -52,12 +52,29 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def test(call: ServiceCall) -> None:
         _manager(hass).async_test()
 
+    async def old_mails(call: ServiceCall) -> ServiceResponse:
+        result = await _manager(hass).async_read_old(call.data["napok"])
+        persistent_notification.async_create(
+            hass,
+            f"{result['levelek']} futárlevelet találtam az elmúlt {call.data['napok']} napból. "
+            f"Most {result['csomagok']} érkező és {result['feladott']} feladott csomag van a listán.",
+            title="Csomagfigyelő: régi levelek",
+            notification_id=f"{DOMAIN}_regi_levelek",
+        )
+        return result if call.return_response else None
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_OLD_MAILS, old_mails,
+        vol.Schema({vol.Optional("napok", default=14): vol.All(vol.Coerce(int), vol.Range(min=1, max=30))}),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(DOMAIN, SERVICE_RECEIVED, received, vol.Schema({vol.Required("id"): cv.string}))
     hass.services.async_register(DOMAIN, SERVICE_TEST, test, vol.Schema({}))
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    await async_add_card(hass, CARD_URL, VERSION)
     if uses_old_template(hass, entry):
         setup_imap(hass, {**entry.options})
     manager = ParcelManager(hass, entry)
@@ -75,6 +92,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Deleted by the user: the card goes with the last entry."""
+    if not any(e.entry_id != entry.entry_id for e in hass.config_entries.async_entries(DOMAIN)):
+        await async_remove_card(hass, CARD_URL)
 
 
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:

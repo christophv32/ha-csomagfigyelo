@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "csomagfigyelo"
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 
 CONF_IMAP_ENTRIES = "imap_entries"
 CONF_SETUP_IMAP = "setup_imap"
@@ -15,6 +15,7 @@ CARD_URL = f"/{DOMAIN}/csomagfigyelo-card.js"
 
 SERVICE_RECEIVED = "atvettem"
 SERVICE_TEST = "teszt"
+SERVICE_OLD_MAILS = "regi_levelek"
 
 # The IMAP integration passes on only the first 2048 characters of a mail, and most
 # couriers send large HTML mails. This template (evaluated on the full text) cuts out

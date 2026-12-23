@@ -1,0 +1,60 @@
+"""Reads the courier mails that arrived earlier (the IMAP integration only passes on the latest one)."""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.template import Template
+from homeassistant.util import dt as dt_util
+
+from .const import IMAP_TEMPLATE
+from .parser import COURIERS
+
+MAX_MAILS = 200
+_MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()  # strftime would follow the locale
+
+
+async def async_fetch_old_mails(hass: HomeAssistant, account: Mapping[str, Any], days: int) -> list[tuple[str, str, str, datetime]]:
+    """Sender, subject, text and time of the courier mails, the oldest first. The mails stay unread."""
+    from homeassistant.components.imap.coordinator import ImapMessage, connect_to_server  # noqa: PLC0415
+
+    since = dt_util.now() - timedelta(days=days)
+    criteria = f"SINCE {since.day:02}-{_MONTHS[since.month - 1]}-{since.year} UNDELETED"
+    wanted = [f'FROM "{domain}"' for courier in COURIERS.values() for domain in courier["domains"]]
+    wanted += ['SUBJECT "fw:"', 'SUBJECT "fwd:"']
+    template = Template(IMAP_TEMPLATE, hass)
+    found: dict[str, tuple[str, str, str, datetime]] = {}
+
+    client = await connect_to_server(account)
+    try:
+        # the older mails may not have the label of the watched folder
+        for folder in dict.fromkeys((account.get("folder") or "INBOX", "INBOX")):
+            if (await client.select(folder)).result != "OK":
+                continue
+            numbers: set[int] = set()
+            for one in wanted:
+                result, lines = await client.search(f"{criteria} {one}", charset=None)
+                if result == "OK" and len(lines) > 1:
+                    numbers.update(int(n) for n in lines[0].split() if n.isdigit())
+            for number in sorted(numbers)[-MAX_MAILS:]:
+                response = await client.fetch(str(number), "BODY.PEEK[]")
+                if response.result != "OK" or len(response.lines) < 2:
+                    continue
+                message = ImapMessage(response.lines[1])
+                when = message.date
+                if when is None:
+                    continue
+                when = dt_util.as_local(when if when.tzinfo else when.replace(tzinfo=dt_util.UTC))
+                text = str(template.async_render({"text": message.text}, parse_result=False))
+                key = message.message_id or f"{folder}-{number}"
+                found[key] = message.sender, message.subject, text, when
+                await asyncio.sleep(0)
+    finally:
+        try:
+            await client.logout()
+        except Exception:  # noqa: BLE001 - the connection is not needed any more
+            pass
+    return sorted(found.values(), key=lambda m: m[3])

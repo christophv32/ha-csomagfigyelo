@@ -7,12 +7,14 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .book import ParcelBook
 from .const import CONF_IMAP_ENTRIES, CONF_SHOW_CODES, DOMAIN, EVENT_IMAP, EVENT_PARCEL, EVENT_SENT
+from .old_mails import async_fetch_old_mails
 from .parser import MA_ERKEZIK, SENT, parse_mail
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,25 +75,40 @@ class ParcelManager:
         self.async_process(data.get("sender") or "", data.get("subject") or "", text, _when(data.get("date")))
 
     @callback
-    def async_process(self, sender: str, subject: str, text: str, when: datetime) -> None:
-        """One mail; also used by the test action."""
+    def async_process(self, sender: str, subject: str, text: str, when: datetime, notify: bool = True) -> bool:
+        """One mail; also used by the actions. Returns whether it is about a parcel."""
         update = parse_mail(sender, subject, text, when)
         if update is None:
-            return
+            return False
         _LOGGER.debug("Parcel mail from %s: %s", update["futar_kod"], update["allapot"])
         parcel = self.book.apply(update, when)
         self._save()
         self._refresh()
-        if parcel is None:
-            return
+        if parcel is None or not notify:
+            return True
         # a mail read again after a restart, or an old one, is not news
         if dt_util.now() - when > timedelta(hours=12):
-            return
+            return True
         # an event of its own, so that notifications about incoming parcels stay quiet
         sent = parcel.get("irany") == SENT
         for item in self.sent if sent else self.items:
             if item["id"] == parcel["id"]:
                 self.hass.bus.async_fire(EVENT_SENT if sent else EVENT_PARCEL, item)
+        return True
+
+    async def async_read_old(self, days: int) -> dict[str, int]:
+        """The mails that came before the integration. No events: the user is looking at the card."""
+        accounts = [e for e in self.hass.config_entries.async_entries("imap") if not self._accounts or e.entry_id in self._accounts]
+        mails = []
+        for account in accounts:
+            try:
+                mails += await async_fetch_old_mails(self.hass, account.data, days)
+            except Exception as err:
+                _LOGGER.debug("Old mails could not be read", exc_info=True)
+                raise HomeAssistantError(f"A(z) {account.title} postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva.") from err
+        mails.sort(key=lambda m: m[3])
+        count = sum(self.async_process(*mail, notify=False) for mail in mails)
+        return {"levelek": count, "csomagok": len(self.items), "feladott": len(self.sent)}
 
     @callback
     def async_received(self, pid: str) -> bool:
