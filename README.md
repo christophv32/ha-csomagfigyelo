@@ -24,11 +24,12 @@ Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag
 | GLS | bejelentés, mai idősáv, automata + kód + határidő, kézbesítés |
 | Express One | feldolgozás, mai idősáv, késés, kézbesítés |
 | Foxpost | előértesítés, raktár, automata + kód + határidő, átvétel |
-| MPL (Magyar Posta) | feladás, mai idősáv |
+| MPL (Magyar Posta) | feladás, mai idősáv, automata + kód + határidő, kézbesítés |
 | DPD | előkészítés, feladás, mai idősáv, kézbesítés |
 | Packeta | úton, átvehető + kód + határidő |
 | AlzaBox | átvehető + kód + határidő, átvétel |
 | Kifli.hu | rendelés a nappal és az idősávval, kiszállítás |
+| Allegro | úton + a várható nap, késés, ma érkezik – és a DPD, a Foxpost, a Packeta és az MPL levelei, amelyeket az Allegro küld tovább |
 | Gebrüder Weiss, UPS, Temu, Eurodis | úton, illetve a várható nap |
 | Sameday, DHL, FedEx | ⚠️ csak általános kulcsszavak alapján, valódi levélen még nem ellenőrizve |
 
@@ -43,6 +44,8 @@ Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag
 | MPL, DPD, Sameday, Express One, a többi | ⚠️ csak kulcsszavak alapján, valódi levélen még nem ellenőrizve |
 
 Ha Vinteden **veszel**, azt a futár levele alapján az érkezők között látod.
+
+Az Allegróról jövő automatás csomagnak két száma is lehet, egy packetás és egy foxpostos. Amíg a csomag nem ér az automatába, két sorban látszik, utána egyben.
 
 A futárok bármikor átírhatják a leveleiket. Ha valamit nem ismer fel, [nyiss egy hibajegyet](https://github.com/christophv32/ha-csomagfigyelo/issues) a levél szövegével, de **előtte töröld belőle a nevedet, a címedet, a csomagszámot és a kódokat**.
 
@@ -70,7 +73,7 @@ A Home Assistant nem a rendes jelszavaddal lép be, hanem egy külön, bármikor
 1. A Gmail keresőjében nyomd meg a jobb oldali szűrő ikont, és a **Feladó** mezőbe másold be ezt:
 
    ```text
-   gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com OR vinted.hu OR kifli.hu
+   gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com OR vinted.hu OR kifli.hu OR ertesitesek@allegro.com OR ertesitesek@allegro.hu OR ertesitesek@allegromail.com
    ```
 
 2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**. A Gmail csak az ezután érkező levelekre teszi rá a címkét. Ha a régieken is látni szeretnéd, jelöld be a szűrőnél a **Szűrő alkalmazása az egyező beszélgetésekre is** sort.

@@ -26,7 +26,7 @@ async def async_fetch_old_mails(hass: HomeAssistant, account: Mapping[str, Any],
 
     since = dt_util.now() - timedelta(days=days)
     criteria = f"SINCE {since.day:02}-{_MONTHS[since.month - 1]}-{since.year} UNDELETED"
-    wanted = [f'FROM "{domain}"' for courier in COURIERS.values() for domain in courier["domains"]]
+    wanted = [f'FROM "{domain}"' for courier in COURIERS.values() for domain in courier.get("from", courier["domains"])]
     wanted += ['SUBJECT "fw:"', 'SUBJECT "fwd:"']
     template = Template(IMAP_TEMPLATE, hass)
     found: dict[str, tuple[str, str, str, datetime]] = {}

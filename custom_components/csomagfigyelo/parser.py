@@ -49,7 +49,15 @@ COURIERS: dict[str, dict[str, Any]] = {
     "kifli": {"name": "Kifli.hu", "domains": ("kifli.hu",), "track": ""},
     # not a courier, but it writes to the seller about every step
     "vinted": {"name": "Vinted", "domains": ("vinted.hu", "vinted.com"), "track": ""},
+    # a marketplace: it writes about the parcel, and passes on the mails of the courier
+    "allegro": {"name": "Allegro", "domains": ("allegro.com", "allegro.hu", "allegromail.com"), "track": "",
+                "from": ("ertesitesek@allegro",)},  # the rest is a lot of news
 }
+_SHOPS = ("alza", "temu", "kifli", "vinted", "allegro")
+_COURIER_DOMAIN = re.compile("|".join(
+    rf"(?P<{key}>{'|'.join(rf'(?<![\w-]){re.escape(d)}' for d in courier['domains'])})"
+    for key, courier in COURIERS.items() if key not in _SHOPS
+), re.I)
 
 _TIME = r"(\d{1,2}:\d{2})(?::\d{2})?"
 _WINDOW = re.compile(
@@ -220,7 +228,8 @@ def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | Non
 
 def _foxpost(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     out = {"id": _first(r"(CLFOX\d{8,})", text),
-           "felado": _first((r"értesítünk, hogy (.{2,60}?) által feladott", r"amelyet (.{2,60}?) adott fel"), text)}
+           "felado": _first((r"értesítünk, hogy (.{2,60}?) által feladott", r"amelyet (.{2,60}?) adott fel",
+                             r"feladó:\s*(.{2,60}?)\s*csomagszám"), text)}
     if "megérkezett" in subject:
         return out | {
             "allapot": ATVEHETO,
@@ -228,6 +237,8 @@ def _foxpost(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
             "cim": _first(r"pontos címe:\s*(.{3,80}?)\s*megközelítés", text),
             "kod": _first(r"nyitókód:\s*(\d{4,12})", text),
             "hatarido": _deadline(text, "átvétel határideje"),
+            # Packeta has handed it over, and has written about it under its own number
+            "masik_id": _first(r"Packeta azonosítószáma:\s*(Z\d{10})\b", text),
         }
     if "raktárunkban van" in subject:
         return out | {"allapot": UTON,
@@ -240,24 +251,39 @@ def _foxpost(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
 
 
 def _mpl(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
-    out = {"id": _first(r"(?:csomag|küldemény)azonosító:?\s*([A-Z]{2}[A-Z0-9]{8,28})", text),
+    out = {"id": _first(r"(?:csomag|küldemény) ?azonosító(?:ja)?:?\s*([A-Z]{2}[A-Z0-9]{8,28})", text),
            "felado": _first(r"feladó:\s*(.{2,60}?)\s*(?:csomag|küldemény)azonosító", text)}
     if "kézbesítőnél van" in subject:
         return out | {"allapot": MA_ERKEZIK}
     if "adtak fel" in subject:
         return out | {"allapot": BEJELENTVE}
+    if "sikeres kézbesítéséről" in subject:
+        return out | {"allapot": KEZBESITVE}
+    if "megérkezett az országba" in subject:
+        return out | {"allapot": UTON}
+    if "Csomagautomat" in text and "érkezett" in subject:
+        return out | {
+            "allapot": ATVEHETO,
+            "hely": _first(r"átvétel helye:\s*(.{3,80}?)\s*átvétel címe", text),
+            "cim": _first(r"átvétel címe:\s*(.{3,80}?)\s*(?:a térkép|feladó)", text),
+            "kod": _first(r"nyitókódot:\s*(\d{4,10})", text),
+            "hatarido": _deadline(text, "-tól"),
+        }
     return _generic(subject, text, when, out)
 
 
 def _dpd(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     out = {"id": _first(r"(?<!\d)(\d{14})(?!\d)", subject, text),
-           "felado": _first(r"\d{14} (.{2,40}?) küldemény", subject)}
+           "felado": _first((r"\d{14} (?!nemzetközi )(.{2,40}?) küldemény", r"sender: (.{2,60}?) recipient:"),
+                            subject, text)}
     if "sikeres kézbesítés" in subject:
         return out | {"allapot": KEZBESITVE}
     if "mai kézbesítés" in subject:
         return out | {"allapot": MA_ERKEZIK}
     if "feladás" in subject:
         return out | {"allapot": BEJELENTVE}
+    if "shipment has been sent" in subject:
+        return out | {"allapot": UTON}
     if "előkészítés" in subject:
         return out | {"allapot": BEJELENTVE, "felado": _first(r"a\(z\) (.{2,40}?) partnerünk", text)}
     return _generic(subject, text, when, out)
@@ -293,7 +319,7 @@ def _kifli(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
 def _packeta(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     number = re.search(r"\bZ ?(\d{3}) ?(\d{4}) ?(\d{3})\b", text)
     out = {"id": "Z" + "".join(number.groups()) if number else "",
-           "felado": _first(r"\bAz? (.{2,40}?) feladó", text, flags=0)}
+           "felado": _first((r"\bAz? (.{2,40}?) feladó", r"Webáruház (.{2,40}?) átadta"), text, flags=0)}
     if "készen áll" in subject:
         return out | {
             "allapot": ATVEHETO,
@@ -304,6 +330,41 @@ def _packeta(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     if "elfogadták a szállításra" in subject:
         return out | {"allapot": UTON}
     return _generic(subject, text, when, out) if out["id"] else None
+
+
+def _month_day(text: str, before: str, when: datetime) -> str:
+    """ISO date from "12 nov.", which has no year."""
+    match = re.search(before + rf"\D{{0,40}}?\b(\d{{1,2}}) ({'|'.join(_MONTHS)})", text, re.I)
+    if not match:
+        return ""
+    month = _MONTHS.index(match[2].lower()) + 1
+    try:
+        # in December a day in January is next year's
+        return datetime(when.year + (month < when.month - 6), month, int(match[1])).date().isoformat()
+    except ValueError:
+        return ""
+
+
+def _allegro(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    """Allegro's own mails. The courier's mails use the same number, see ParcelBook."""
+    number = re.search(r"küldemény ?azonosító(?:ja)? (\D{2,100}?) ([A-Z]{0,4}\d{8,26}[A-Z]{0,2})\b", text, re.I)
+    if not number:
+        return None
+    courier = next((k for k, c in COURIERS.items()
+                    if k not in _SHOPS and re.search(rf"\b{re.escape(c['name'])}\b", number[1], re.I)), "allegro")
+    out = {"id": number[2], "futar_kod": courier, "felado": "Allegro", "bolt": True}
+    if "futár ma érkezik" in subject:
+        return out | {"allapot": MA_ERKEZIK}
+    if re.search(r"csomagod már úton van|késedelmes küldemény", subject, re.I):
+        return out | {"allapot": UTON, "nap": _month_day(text, r"várható (?:kiszállítás|kézbesítés)", when)}
+    return None
+
+
+def _passed_on(text: str) -> str | None:
+    """Whose mail Allegro has passed on: the couriers sign with their web or mail address."""
+    if match := _COURIER_DOMAIN.search(text):
+        return match.lastgroup
+    return "mpl" if "Magyar Posta" in text else None
 
 
 def _alza(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
@@ -478,6 +539,7 @@ def _generic(subject: str, text: str, when: datetime, known: dict[str, Any] | No
 _RULES = {
     "gls": _gls, "expressone": _expressone, "foxpost": _foxpost, "mpl": _mpl, "dpd": _dpd,
     "packeta": _packeta, "alza": _alza, "gw": _gw, "ups": _ups, "temu": _temu, "eurodis": _eurodis, "kifli": _kifli,
+    "allegro": _allegro,
 }
 
 
@@ -500,6 +562,12 @@ def parse_mail(
     subject, text = clean_text(subject), clean_text(f"{text} {links}")
     if _IGNORE.search(subject) or _IGNORE.search(text[:200]):
         return None
+    if courier == "allegro":
+        name, _, domain = address_of(sender).partition("@")
+        if name != "ertesitesek":
+            return None  # news, and the letters of the sellers
+        if domain == "allegromail.com" and not (courier := _passed_on(text)):
+            return None
     if courier == "vinted" or _SENT.search(subject) or _SENT.search(text[:300]):
         rule = {"gls": _gls_sent, "foxpost": _foxpost_sent, "vinted": _vinted}.get(courier)
         update = rule(subject, text, when) if rule else _generic_sent(courier, subject, text)
