@@ -5,17 +5,31 @@ from datetime import datetime, timedelta
 import logging
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .book import ParcelBook
-from .const import CONF_IMAP_ENTRIES, CONF_SHOW_CODES, DOMAIN, EVENT_IMAP, EVENT_PARCEL, EVENT_SENT
+from .const import (
+    CONF_ACCOUNT,
+    CONF_ACCOUNT_NAME,
+    CONF_FORWARDERS,
+    CONF_IMAP_ENTRIES,
+    CONF_SHOW_CODES,
+    DOMAIN,
+    EVENT_IMAP,
+    EVENT_PARCEL,
+    EVENT_SENT,
+    ISSUE_MISSING_IMAP,
+    ISSUE_UNKNOWN_FORWARDER,
+)
 from .old_mails import async_fetch_old_mails
-from .parser import MA_ERKEZIK, SENT, parse_mail
+from .parser import MA_ERKEZIK, SENT, address_of, names_a_courier, parse_mail
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,8 +43,13 @@ class ParcelManager:
         options = {**entry.data, **entry.options}
         self.show_codes: bool = options.get(CONF_SHOW_CODES, False)
         self._accounts: list[str] = options.get(CONF_IMAP_ENTRIES) or []
+        self._forwarders: list[str] = options.get(CONF_FORWARDERS) or []
         self._store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
         self._listeners: list = []
+        self.m365_state: dict[str, Any] = {}
+        self._saved_since: str | None = None
+        self._closed = False
+        self.mailbox: Any = None  # the Microsoft 365 mailbox, if there is one
         self.book = ParcelBook()
         self.items: list[dict[str, Any]] = []
         self.sent: list[dict[str, Any]] = []
@@ -38,10 +57,48 @@ class ParcelManager:
     async def async_start(self) -> None:
         data = await self._store.async_load() or {}
         self.book = ParcelBook(data.get("parcels"))
+        account = self.entry.data.get(CONF_ACCOUNT)
+        state = data.get("m365") or {}
+        # another mailbox starts from the beginning
+        self.m365_state = state if state.get("account") == account else {"account": account}
+        self._saved_since = self.m365_state.get("since")
         self._refresh()
         self.entry.async_on_unload(self.hass.bus.async_listen(EVENT_IMAP, self.async_handle_mail))
         # midnight: "today" becomes yesterday; also drops the expired ones during the day
         self.entry.async_on_unload(async_track_time_change(self.hass, self._tick, minute=0, second=5))
+        self.entry.async_on_unload(
+            async_dispatcher_connect(self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._imap_changed)
+        )
+        self.entry.async_on_unload(lambda: ir.async_delete_issue(self.hass, DOMAIN, ISSUE_MISSING_IMAP))
+        self.entry.async_on_unload(lambda: ir.async_delete_issue(self.hass, DOMAIN, ISSUE_UNKNOWN_FORWARDER))
+        self._check_accounts()
+
+    @callback
+    def forwarders(self) -> set[str]:
+        """Whose forwarded mails count: the user's own watched addresses, and those in the settings."""
+        entries = [self.hass.config_entries.async_get_entry(account) for account in self._accounts]
+        own = [self.entry.data.get(CONF_ACCOUNT_NAME), *(e.data.get("username") for e in entries if e)]
+        return {address_of(address) for address in [*own, *self._forwarders] if address} - {""}
+
+    @callback
+    def _imap_changed(self, _change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        if entry.domain == "imap":
+            self._check_accounts()
+
+    @callback
+    def _check_accounts(self) -> None:
+        """A mailbox that was deleted and added again has a new id, so its mails would be dropped silently."""
+        if all(self.hass.config_entries.async_get_entry(account) for account in self._accounts):
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_MISSING_IMAP)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_MISSING_IMAP,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_MISSING_IMAP,
+        )
 
     @callback
     def async_add_listener(self, listener) -> Any:
@@ -55,6 +112,7 @@ class ParcelManager:
     @callback
     def _refresh(self) -> None:
         now = dt_util.now()
+        self.book.advance(now)
         self.book.prune(now)
         self.items = self.book.items(now, self.show_codes)
         self.sent = self.book.sent(now, self.show_codes)
@@ -62,13 +120,30 @@ class ParcelManager:
             listener()
 
     @callback
-    def _save(self) -> None:
-        self._store.async_delay_save(lambda: {"parcels": self.book.parcels}, 2)
+    def _save(self, delay: float = 2) -> None:
+        if self._closed:
+            return  # the next manager has the file now
+        self._store.async_delay_save(self._data, delay)
+
+    def _data(self) -> dict[str, Any]:
+        return {"parcels": self.book.parcels, "m365": self.m365_state}
+
+    @callback
+    def async_save_m365_state(self) -> None:
+        """Called after every check, so it writes only if there was a new mail, and not at once."""
+        if (since := self.m365_state.get("since")) != self._saved_since:
+            self._saved_since = since
+            self._save(60)
+
+    async def async_save_now(self) -> None:
+        """Before a reload, which would otherwise read the list without the last changes."""
+        self._closed = True
+        await self._store.async_save(self._data())
 
     @callback
     def async_handle_mail(self, event: Event) -> None:
         data = event.data
-        if self._accounts and data.get("entry_id") not in self._accounts:
+        if data.get("entry_id") not in self._accounts:
             return
         custom = data.get("custom")
         text = custom if isinstance(custom, str) and custom.strip() else data.get("text") or ""
@@ -77,8 +152,11 @@ class ParcelManager:
     @callback
     def async_process(self, sender: str, subject: str, text: str, when: datetime, notify: bool = True) -> bool:
         """One mail; also used by the actions. Returns whether it is about a parcel."""
-        update = parse_mail(sender, subject, text, when)
+        trusted = self.forwarders()
+        update = parse_mail(sender, subject, text, when, trusted)
         if update is None:
+            if address_of(sender) not in trusted and names_a_courier(sender, subject, text):
+                self._ask_about_forwarder(address_of(sender))
             return False
         _LOGGER.debug("Parcel mail from %s: %s", update["futar_kod"], update["allapot"])
         parcel = self.book.apply(update, when)
@@ -98,7 +176,7 @@ class ParcelManager:
 
     async def async_read_old(self, days: int) -> dict[str, int]:
         """The mails that came before the integration. No events: the user is looking at the card."""
-        accounts = [e for e in self.hass.config_entries.async_entries("imap") if not self._accounts or e.entry_id in self._accounts]
+        accounts = [e for e in self.hass.config_entries.async_entries("imap") if e.entry_id in self._accounts]
         mails = []
         for account in accounts:
             try:
@@ -106,13 +184,31 @@ class ParcelManager:
             except Exception as err:
                 _LOGGER.debug("Old mails could not be read", exc_info=True)
                 raise HomeAssistantError(f"A(z) {account.title} postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva.") from err
+        if self.mailbox is not None:
+            try:
+                mails += await self.mailbox.async_old_mails(days)
+            except Exception as err:
+                _LOGGER.debug("Old mails could not be read", exc_info=True)
+                raise HomeAssistantError(f"A Microsoft 365-postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva.") from err
         mails.sort(key=lambda m: m[3])
         count = sum(self.async_process(*mail, notify=False) for mail in mails)
         return {"levelek": count, "csomagok": len(self.items), "feladott": len(self.sent)}
 
     @callback
+    def _ask_about_forwarder(self, address: str) -> None:
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_UNKNOWN_FORWARDER,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_UNKNOWN_FORWARDER,
+            translation_placeholders={"address": address},
+        )
+
+    @callback
     def async_received(self, pid: str) -> bool:
-        done = self.book.received(pid)
+        done = self.book.received(pid, dt_util.now())
         if done:
             self._save()
             self._refresh()

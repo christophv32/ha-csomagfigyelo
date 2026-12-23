@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.csomagfigyelo.book import ParcelBook, summary, summary_sent
-from custom_components.csomagfigyelo.parser import clean_text, parse_mail
+from custom_components.csomagfigyelo.parser import clean_text, names_a_courier, parse_mail
 
 from .mails import MAILS
 
@@ -34,6 +34,11 @@ def parse(name, when=NOW):
                        "cim": "1111 Budapest, Minta utca 1", "kod": "111222333", "hatarido": "2027-01-18T11:19"}),
         ("mpl_new", {"id": "PN11K00000001", "felado": "Minta Bolt", "allapot": "bejelentve"}),
         ("mpl_today", {"id": "PN11K00000001", "felado": "Minta Bolt", "allapot": "ma_erkezik", "nap": TODAY, "tol": "12:00", "ig": "15:00"}),
+        ("dpd_prepared", {"id": "10000000000001", "felado": "Mintashop", "allapot": "bejelentve"}),
+        ("kifli_order", {"id": "1000000007", "felado": "Kifli.hu", "allapot": "bejelentve", "nap": "2027-01-16", "tol": "08:00", "ig": "09:00",
+                         "idopontra": True}),
+        ("kifli_express", {"id": "1000000008", "felado": "Kifli.hu", "allapot": "ma_erkezik", "nap": TODAY, "tol": "08:00", "ig": "09:45"}),
+        ("kifli_done", {"id": "1000000007", "felado": "Kifli.hu", "allapot": "kezbesitve"}),
         ("dpd_new", {"id": "10000000000001", "felado": "Mintashop", "allapot": "bejelentve"}),
         ("dpd_today", {"id": "10000000000001", "felado": "Mintashop", "allapot": "ma_erkezik", "nap": TODAY, "tol": "14:32", "ig": "15:32"}),
         ("dpd_done", {"id": "10000000000001", "allapot": "kezbesitve"}),
@@ -52,7 +57,7 @@ def test_recognised(name, expected):
     assert update == expected
 
 
-@pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "stranger", "fake"])
+@pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "stranger", "fake", "kifli_credit", "kifli_news"])
 def test_ignored(name):
     assert parse(name) is None
 
@@ -100,14 +105,19 @@ def forward(name, text, prefix="FW: "):
 )
 @pytest.mark.parametrize("name", ["gls_today", "fox_ready", "gls_dropped", "vinted_code"])
 def test_forwarded(name, text, prefix):
-    assert parse_mail(*forward(name, text, prefix), NOW) == parse(name)
+    mail = forward(name, text, prefix)
+    assert parse_mail(*mail, NOW, {"en@example.com"}) == parse(name)
+    # anybody can write a mail like this, for example with a false cash on delivery amount
+    assert parse_mail(*mail, NOW) is None
+    assert parse_mail(*mail, NOW, {"masik@example.com"}) is None
+    assert names_a_courier(*mail)
 
 
 def test_forwarded_stranger():
-    assert parse_mail(*forward("stranger", "From: <{sender}> {subject} {body}"), NOW) is None
-    assert parse_mail(*forward("fake", "From: <{sender}> {subject} {body}"), NOW) is None
+    assert parse_mail(*forward("stranger", "From: <{sender}> {subject} {body}"), NOW, {"en@example.com"}) is None
+    assert parse_mail(*forward("fake", "From: <{sender}> {subject} {body}"), NOW, {"en@example.com"}) is None
     # a courier mentioned in an ordinary mail is not a forwarded mail
-    assert parse_mail(*forward("gls_today", "From: <{sender}> {subject} {body}", ""), NOW) is None
+    assert parse_mail(*forward("gls_today", "From: <{sender}> {subject} {body}", ""), NOW, {"en@example.com"}) is None
 
 
 def test_clean_text():
@@ -120,6 +130,42 @@ def book_with(*names):
         when = NOW + timedelta(minutes=n)
         book.apply(parse(name, when), when)
     return book
+
+
+def test_order_for_another_day():
+    book = book_with("kifli_order")
+    (item,) = book.items(NOW)
+    assert (item["allapot"], item["nap"], item["idoablak"]) == ("bejelentve", "2027-01-16", "08:00–09:00")
+    book.advance(NOW)
+    assert book.items(NOW)[0]["allapot"] == "bejelentve"
+    tomorrow = datetime(2027, 1, 16, 0, 0, 5, tzinfo=NOW.tzinfo)
+    book.advance(tomorrow)
+    book.prune(tomorrow)
+    (item,) = book.items(tomorrow)
+    assert (item["allapot"], item["idoablak"]) == ("ma_erkezik", "08:00–09:00")
+    done = tomorrow + timedelta(hours=9)
+    assert book.apply(parse("kifli_done", done), done)["allapot"] == "kezbesitve"
+    assert book.items(done)[0]["allapot"] == "kezbesitve"
+
+
+def test_order_made_long_before():
+    book = ParcelBook()
+    early = NOW - timedelta(days=6)
+    book.apply(parse("kifli_order", early), early)
+    day = datetime(2027, 1, 16, 6, 0, tzinfo=NOW.tzinfo)
+    book.advance(day)
+    book.prune(day)
+    assert book.items(day)[0]["allapot"] == "ma_erkezik"
+
+
+def test_order_for_today_and_an_old_one():
+    day = datetime(2027, 1, 16, 7, 0, tzinfo=NOW.tzinfo)
+    assert parse("kifli_order", day)["allapot"] == "ma_erkezik"
+    book = book_with("kifli_order")  # read again days later
+    later = NOW + timedelta(days=5)
+    book.advance(later)
+    book.prune(later)
+    assert book.parcels == {}
 
 
 def test_life_of_a_parcel():
@@ -138,6 +184,16 @@ def test_life_of_a_parcel():
     assert book.apply(parse("eo_today"), NOW) is None
     assert book.items(done)[0]["allapot"] == "kezbesitve"
     assert book.items(done + timedelta(days=1)) == []
+
+
+def test_late_flag_is_not_brought_back():
+    late, newer = NOW + timedelta(hours=7), NOW + timedelta(hours=7, minutes=10)
+    book = ParcelBook()
+    book.apply(parse("eo_late", late), late)
+    book.apply(parse("eo_today", newer), newer)
+    book.apply(parse("eo_late", late), late)  # read again, for example after a restart
+    (item,) = book.items(newer)
+    assert (item["kesik"], item["idoablak"]) == (False, "13:22–15:22")
 
 
 def test_yesterdays_delivery_is_gone_without_a_mail():
@@ -167,9 +223,9 @@ def test_order_codes_and_deadline():
 
 def test_received():
     book = book_with("fox_ready")
-    assert book.received("CLFOX100000000000001")
+    assert book.received("CLFOX100000000000001", NOW)
     assert book.items(NOW) == []
-    assert not book.received("nincs")
+    assert not book.received("nincs", NOW)
 
 
 def test_life_of_a_sent_parcel():
@@ -197,7 +253,7 @@ def test_same_parcel_in_both_directions():
     update = parse("fox_ready") | {"id": "CLFOX100000000000009"}
     book.apply(update, NOW)
     assert len(book.items(NOW)) == len(book.sent(NOW)) == 1
-    assert book.received("feladott-CLFOX100000000000009")
+    assert book.received("feladott-CLFOX100000000000009", NOW)
     assert (len(book.items(NOW)), len(book.sent(NOW))) == (1, 0)
 
 
@@ -211,3 +267,101 @@ def test_not_posted_in_time():
 
 def test_vinted_news_about_an_unknown_parcel():
     assert not book_with("vinted_way").parcels
+
+
+def test_received_does_not_come_back():
+    book = book_with("gls_locker")
+    later = NOW + timedelta(days=4)
+    book.received("1234567890", later)
+    for when in (later, later + timedelta(days=10)):
+        book.prune(when)
+        assert book.apply(parse("gls_locker"), NOW) is None  # the same mail read again
+        assert book.items(when, codes=True) == []
+    assert "kod" not in book.parcels["1234567890"]
+    book.prune(later + timedelta(days=22))
+    assert book.parcels == {}
+
+
+def test_next_parcel_without_number_after_received():
+    update = {"id": "", "futar_kod": "foxpost", "allapot": "atveheto"}
+    book = ParcelBook()
+    book.apply(update, NOW)
+    book.received("foxpost-atveheto", NOW + timedelta(hours=1))
+    assert book.apply(update, NOW) is None
+    assert book.apply(update, NOW + timedelta(days=1))
+    assert len(book.items(NOW + timedelta(days=1))) == 1
+
+
+def test_new_attempt_drops_the_old_window():
+    tomorrow = NOW + timedelta(days=1)
+    no_window = ("noreply@gls-hungary.com", "GLS 1234567890 mai kézbesítése", "Csomagszám: 1234567890")
+    book = book_with("gls_today")
+    book.apply(parse_mail(*no_window, NOW), NOW + timedelta(minutes=5))
+    assert book.items(NOW)[0]["idoablak"] == "11:00–14:00"  # same day: still valid
+    assert book.apply(parse_mail(*no_window, tomorrow), tomorrow)
+    assert book.items(tomorrow)[0]["idoablak"] == ""
+    # yesterday's mail read again, for example from another mailbox
+    book.apply(parse("gls_today"), NOW)
+    assert book.items(tomorrow)[0]["idoablak"] == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [("12990 Ft", 12990), ("12 990 Ft", 12990), ("12.990 Ft", 12990), ("1.212.990 Ft", 1212990), ("2790,00 Ft", 2790),
+     ("12.990,00 Ft", 12990), ("0.0 Ft", None), ("0 1234567890", None), ("990 1234567890", 990)],
+)
+def test_cash_on_delivery(text, amount):
+    mail = ("noreply@gls-hungary.com", "GLS 1234567890 mai kézbesítése", f"Utánvét összege: {text} Csomagszám: 1234567890")
+    assert parse_mail(*mail, NOW).get("utanvet") == amount
+
+
+@pytest.mark.parametrize(
+    ("subject", "text", "status"),
+    [
+        ("Sikertelen kézbesítés", "", "uton"),
+        ("Értesítés", "Csomagodat ma nem kézbesítettük.", "uton"),
+        ("Értesítés", "A csomag nem lett kézbesítve.", "uton"),
+        ("Értesítés", "A csomagot nem sikerült kézbesíteni.", "uton"),
+        ("Your parcel could not be delivered", "", "uton"),
+        ("Sikertelen kézbesítés", "A csomag átvehető a csomagponton.", "atveheto"),
+        ("Csomagod kézbesítve", "", "kezbesitve"),
+        ("Csomagodat sikeresen kézbesítettük", "Ha nem kézbesítettük, írj nekünk.", "kezbesitve"),
+        ("Your parcel has been delivered", "", "kezbesitve"),
+    ],
+)
+def test_failed_delivery(subject, text, status):
+    update = parse_mail("noreply@sameday.hu", subject, f"{text} Csomagszám: 12345678901", NOW)
+    assert update["allapot"] == status
+
+
+def test_sent_parcel_taken_off_does_not_come_back():
+    book = book_with("fox_dropped")
+    later = NOW + timedelta(days=4)
+    assert book.received("feladott-CLFOX100000000000009", later)
+    book.prune(later)
+    assert book.apply(parse("fox_dropped"), NOW) is None
+    assert book.sent(later) == book.items(later) == []
+    assert "cimzett" not in book.parcels["feladott-CLFOX100000000000009"]
+
+
+def test_second_click_does_not_take_off_the_other_direction():
+    book = book_with("fox_dropped")
+    book.apply(parse("fox_ready") | {"id": "CLFOX100000000000009"}, NOW)
+    for _ in range(2):
+        assert book.received("CLFOX100000000000009", NOW)
+        assert (len(book.items(NOW)), len(book.sent(NOW))) == (0, 1)
+    assert book.received("feladott-CLFOX100000000000009", NOW)
+    assert book.sent(NOW) == []
+
+
+def test_details_taken_off_before_the_update_are_dropped():
+    old = {"id": "1", "futar_kod": "foxpost", "allapot": "atvette", "rejtve": True, "irany": "feladott",
+           "frissitve": NOW.isoformat(), "elso": NOW.isoformat(), "kod": "123456", "cimzett": "Példa Péter"}
+    assert ParcelBook({"feladott-1": old}).parcels["feladott-1"] == {
+        "id": "1", "futar_kod": "foxpost", "allapot": "atvette", "rejtve": True, "irany": "feladott", "frissitve": NOW.isoformat(),
+    }
+
+
+def test_failed_delivery_of_a_sent_parcel():
+    mail = ("noreply@dpd.hu", "Csomagod állapota", "Kedves Feladó! Csomagszám: 10000000000009 A csomag nem lett kézbesítve.")
+    assert parse_mail(*mail, NOW)["allapot"] == "uton"

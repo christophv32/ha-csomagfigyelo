@@ -4,10 +4,12 @@
 """
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime, timedelta
 import html
 import re
 from typing import Any
+from urllib.parse import unquote
 
 BEJELENTVE = "bejelentve"
 UTON = "uton"
@@ -43,6 +45,8 @@ COURIERS: dict[str, dict[str, Any]] = {
     "sameday": {"name": "Sameday", "domains": ("sameday.hu",), "track": ""},
     "dhl": {"name": "DHL", "domains": ("dhl.com", "dhl.hu"), "track": ""},
     "fedex": {"name": "FedEx", "domains": ("fedex.com",), "track": ""},
+    # groceries with their own drivers
+    "kifli": {"name": "Kifli.hu", "domains": ("kifli.hu",), "track": ""},
     # not a courier, but it writes to the seller about every step
     "vinted": {"name": "Vinted", "domains": ("vinted.hu", "vinted.com"), "track": ""},
 }
@@ -54,7 +58,15 @@ _WINDOW = re.compile(
     re.I,
 )
 _DATE = r"(\d{4})[.\-/]\s?(\d{1,2})[.\-/]\s?(\d{1,2})"
-_COD = re.compile(r"utánvét(?:\s+összege?)?\s*:\s*(\d[\d ]*)", re.I)
+# 12990, 12 990 or 12.990 (a longer digit group is already the next number, such as the parcel's)
+_COD = re.compile(r"utánvét(?:\s+összege?)?\s*:\s*([1-9]\d{0,2}(?:[ .,]\d{3})+(?!\d)|\d+)", re.I)
+# "nem lett kézbesítve" also contains "kézbesítve"
+_FAILED = re.compile(
+    r"sikertelen\w* (?:kézbes|kiszáll|átad)|(?:kézbesítés|kiszállítás|átadás)\w* sikertelen"
+    r"|\bnem (?:\w+ ){0,2}?kézbesít(?:ve|ett|eni|ésre)"
+    r"|(?:not|n't) (?:be |been )?delivered|delivery (?:attempt )?(?:has )?failed|(?:failed|unsuccessful) delivery",
+    re.I,
+)
 _IGNORE = re.compile(r"számla érkezett|dinamikus csomagkövetés", re.I)  # invoices and newsletters
 # Mails about parcels the user has sent. "Minta Kft. által feladott" is an incoming one.
 _SENT = re.compile(
@@ -64,6 +76,7 @@ _SENT = re.compile(
     re.I,
 )
 _ADDRESS = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+_LINK_DATA = re.compile(r"parcel_id=\d+|shippingRole=\w+")
 _FORWARDED = re.compile(r"^\s*(?:(?:fwd?|fw|továbbítva|továbbítás|továbbítom|tov|vs|tr|wg)\s*:\s*)+", re.I)
 _ORIGINAL_SENDER = re.compile(r"\b(?:feladó|from|küldő|von)\s*:[^@]{0,120}?(" + _ADDRESS + ")", re.I)
 
@@ -87,8 +100,37 @@ def unwrap(sender: str, subject: str, text: str) -> tuple[str, str, str]:
             subject, rest = subject[prefix.end():], plain[match.end():]
             # the rest of the header (date, subject, recipient) is not part of the mail
             at = rest[:600].find(subject.strip()) if subject.strip() else -1
-            return match[1], subject, rest[at + len(subject.strip()):] if at >= 0 else rest
+            rest = rest[at + len(subject.strip()):] if at >= 0 else rest
+            # html_to_text and the IMAP template put these before the header
+            return match[1], subject, " ".join((rest, *_LINK_DATA.findall(plain[:match.start()])))
     return sender, subject, text
+
+
+def address_of(sender: str) -> str:
+    """The bare address, in lower case."""
+    match = re.search(_ADDRESS, sender or "")
+    return match[0].lower() if match else ""
+
+
+def names_a_courier(sender: str, subject: str, text: str) -> bool:
+    """A forwarded mail that says it was a courier's. Anybody can write that into a mail."""
+    return unwrap(sender, subject, text)[0] != sender
+
+
+def may_be_parcel_mail(sender: str, subject: str, forwarders: Collection[str] = ()) -> bool:
+    """Whether the text of the mail is worth reading."""
+    return bool(courier_of(sender) or (address_of(sender) in forwarders and _FORWARDED.match(subject or "")))
+
+
+def html_to_text(raw: str) -> str:
+    """What the IMAP template does: the useful links and the text of a HTML mail.
+
+    Microsoft's link protection puts the original link URL-encoded into its own.
+    """
+    links = " ".join(_LINK_DATA.findall(unquote(raw)))
+    text = re.sub(r"(?is)<(style|script|head)\b.*?</\1>", " ", raw)
+    text = re.sub(rf"(?s)<(?!{_ADDRESS}>)[^>]+>", " ", text)
+    return f"{links} {re.sub(r'\s+', ' ', text)}".strip()
 
 
 def clean_text(text: str) -> str:
@@ -169,7 +211,7 @@ def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | Non
         return update
     if "kézbesítés ma" in subject:
         return out | {"allapot": MA_ERKEZIK}
-    if "kézbesítve" in subject:
+    if "kézbesítve" in subject and not _FAILED.search(subject):
         return out | {"allapot": KEZBESITVE}
     if "feldolgozása megkezdődött" in subject:
         return out | {"allapot": UTON, "nap": _day(text, "várhatóan")}
@@ -216,7 +258,36 @@ def _dpd(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
         return out | {"allapot": MA_ERKEZIK}
     if "feladás" in subject:
         return out | {"allapot": BEJELENTVE}
+    if "előkészítés" in subject:
+        return out | {"allapot": BEJELENTVE, "felado": _first(r"a\(z\) (.{2,40}?) partnerünk", text)}
     return _generic(subject, text, when, out)
+
+
+_MONTHS = ("jan", "feb", "már", "ápr", "máj", "jún", "júl", "aug", "sze", "okt", "nov", "dec")
+_KIFLI_TIME = re.compile(
+    rf"(\d{{4}})\.\s*({'|'.join(_MONTHS)})\w*\.?\s*(\d{{1,2}})\.\s*{_TIME}\s*[-–]\s*(?:{_TIME}|ig\b)", re.I
+)
+
+
+def _kifli(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    """The order has the day and the time; the next mail comes only after the delivery."""
+    out = {"id": _first(r"#(\d{8,12})\b", subject, text), "felado": "Kifli.hu"}
+    if not out["id"]:
+        return None
+    if subject.startswith("Milyen volt a vásárlásod"):
+        return out | {"allapot": KEZBESITVE}
+    if not subject.startswith("Megrendelés") or not (time := _KIFLI_TIME.search(text)):
+        return None
+    try:
+        day = datetime(int(time[1]), _MONTHS.index(time[2].lower()) + 1, int(time[3])).date()
+    except ValueError:
+        return None
+    out |= {"nap": day.isoformat(), "tol": time[4].zfill(5), "ig": (time[5] or "").zfill(5)}
+    if not time[5]:  # express: "19:45-ig", that is from now on
+        out |= {"tol": when.strftime("%H:%M") if day == when.date() else "", "ig": time[4].zfill(5)}
+    if day == when.date():
+        return out | {"allapot": MA_ERKEZIK}
+    return out | {"allapot": BEJELENTVE, "idopontra": True}  # see ParcelBook.advance
 
 
 def _packeta(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
@@ -274,7 +345,9 @@ def _ups(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
 def _temu(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     """Temu's "out for delivery" can be days early, so it only counts as on the way."""
     out = {"id": _first(r"(PO-[\d-]{10,})", subject), "felado": "Temu"}
-    if re.search(r"rendelésed kézbesítés[eé]?ről", subject, re.I) or "kézbesítették" in text[:300]:
+    if re.search(r"rendelésed kézbesítés[eé]?ről", subject, re.I) or (
+        "kézbesítették" in text[:300] and not _FAILED.search(text[:300])
+    ):
         return out | {"allapot": KEZBESITVE}
     if re.search(r"kézbesítés alatt|kézbesítésre", subject, re.I):
         return out | {"allapot": UTON}
@@ -361,11 +434,15 @@ def _generic_sent(courier: str, subject: str, text: str) -> dict[str, Any] | Non
         r"(?:csomag\w*|küldemény\w*|azonosító\w*|nyomkövet\w+)\D{0,20}?\b([A-Z]{0,5}\d{8,26}[A-Z]{0,2})\b", subject, text)
     if not pid:
         return None
+    failed = False
     for part in (subject, text[:600]):
+        failed = failed or bool(_FAILED.search(part))
         for status, pattern in _GENERIC_SENT:
+            if failed and status == ATVETTE:
+                continue
             if re.search(pattern, part, re.I):
                 return {"id": pid, "allapot": status}
-    return None
+    return {"id": pid, "allapot": UTON} if failed else None  # the courier still has it
 
 
 _GENERIC: tuple[tuple[str, str], ...] = (
@@ -387,32 +464,39 @@ def _generic(subject: str, text: str, when: datetime, known: dict[str, Any] | No
          r"(?:csomagszám|azonosító|nyomkövet\w+|tracking number|waybill)\D{0,20}?([A-Z]{0,4}\d{8,26}[A-Z]{0,2})\b"),
         text, subject,
     )
+    failed = False
     for part in (subject, text[:600]):
+        failed = failed or bool(_FAILED.search(part))
         for status, pattern in _GENERIC:
+            if failed and status in (KEZBESITVE, MA_ERKEZIK):
+                continue
             if re.search(pattern, part, re.I):
                 return out | {"allapot": status}
-    return None
+    return out | {"allapot": UTON} if failed else None  # the courier still has it
 
 
 _RULES = {
     "gls": _gls, "expressone": _expressone, "foxpost": _foxpost, "mpl": _mpl, "dpd": _dpd,
-    "packeta": _packeta, "alza": _alza, "gw": _gw, "ups": _ups, "temu": _temu, "eurodis": _eurodis,
+    "packeta": _packeta, "alza": _alza, "gw": _gw, "ups": _ups, "temu": _temu, "eurodis": _eurodis, "kifli": _kifli,
 }
 
 
-def parse_mail(sender: str, subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+def parse_mail(
+    sender: str, subject: str, text: str, when: datetime, forwarders: Collection[str] = ()
+) -> dict[str, Any] | None:
     """Update for one parcel, or None if the mail is not about one.
 
     A parcel that the user has sent has ``irany: feladott``, and states of its own.
 
     ``when`` is the local time of the mail.
     """
-    sender, subject, text = unwrap(sender, subject, text)
+    if address_of(sender) in forwarders:  # whoever else forwards a mail could have made it up
+        sender, subject, text = unwrap(sender, subject, text)
     courier = courier_of(sender)
     if not courier:
         return None
     # the only useful part of some mails is in a link, which clean_text drops
-    links = " ".join(re.findall(r"parcel_id=\d+|shippingRole=\w+", text or ""))
+    links = " ".join(_LINK_DATA.findall(text or ""))
     subject, text = clean_text(subject), clean_text(f"{text} {links}")
     if _IGNORE.search(subject) or _IGNORE.search(text[:200]):
         return None
@@ -431,7 +515,7 @@ def parse_mail(sender: str, subject: str, text: str, when: datetime) -> dict[str
         if not update.get("kesik") and (window := _WINDOW.search(text)):
             update["tol"], update["ig"] = window[1].zfill(5), window[2].zfill(5)
     if cod := (None if courier == "vinted" else _COD.search(text)):
-        if amount := int(cod[1].replace(" ", "") or 0):
+        if amount := int(re.sub(r"\D", "", cod[1])):
             update["utanvet"] = amount
     update.setdefault("futar_kod", courier)
     return {k: v for k, v in update.items() if v not in ("", None) or k == "id"}

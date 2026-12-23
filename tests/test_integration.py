@@ -1,5 +1,6 @@
 """Config flow, mails through the IMAP event, actions."""
 from datetime import datetime
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -7,10 +8,17 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.template import Template
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.csomagfigyelo.const import CARD_URL, DOMAIN, EVENT_PARCEL, EVENT_SENT, IMAP_TEMPLATE, OLD_IMAP_TEMPLATE
+try:  # Home Assistant's own test package, from 2026.11
+    from pytest_homeassistant.common import MockConfigEntry, MockModule, mock_integration
+except ImportError:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, mock_integration
+
+from custom_components.csomagfigyelo.const import (
+    CARD_URL, DOMAIN, EVENT_PARCEL, EVENT_SENT, IMAP_TEMPLATE, OLD_IMAP_TEMPLATE, VERSION,
+)
 
 from .mails import MAILS
 
@@ -30,6 +38,7 @@ async def imap(hass: HomeAssistant, freezer):
 
 async def setup(hass, imap, **extra):
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    flow = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "imap"})
     result = await hass.config_entries.flow.async_configure(
         flow["flow_id"], {"imap_entries": [imap.entry_id], "setup_imap": False, "show_codes": False, **extra}
     )
@@ -48,6 +57,7 @@ async def mail(hass, imap, name, **extra):
 
 async def test_needs_imap(hass: HomeAssistant):
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    flow = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "imap"})
     assert flow["type"] is FlowResultType.ABORT and flow["reason"] == "no_imap"
 
 
@@ -114,6 +124,77 @@ async def test_actions(hass: HomeAssistant, imap):
     assert hass.states.get(TODAY).state == "1"
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "atvettem", {"id": "nincs"}, blocking=True)
+
+
+async def test_mailbox_deleted_and_added_again(hass: HomeAssistant, imap):
+    mock_integration(hass, MockModule("imap"))  # the real one needs a package that is not installed here
+    await setup(hass, imap)
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, "missing_imap") is None
+    await hass.config_entries.async_remove(imap.entry_id)
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(DOMAIN, "missing_imap")
+
+    again = MockConfigEntry(domain="imap", title="minta@example.com", data={"server": "imap.example.com"})
+    again.add_to_hass(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert flow["data_schema"]({})["imap_entries"] == []  # the deleted one is not offered
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"imap_entries": [again.entry_id], "setup_imap": False, "show_codes": False}
+    )
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(DOMAIN, "missing_imap") is None
+    await mail(hass, again, "gls_today")
+    assert hass.states.get(TODAY).state == "1"
+
+
+async def test_last_mailbox_deleted(hass: HomeAssistant, imap):
+    """The warning can be cleared without another mailbox."""
+    mock_integration(hass, MockModule("imap"))
+    await setup(hass, imap)
+    await hass.config_entries.async_remove(imap.entry_id)
+    await hass.async_block_till_done()
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, "missing_imap")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], {"show_codes": False})
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert issues.async_get_issue(DOMAIN, "missing_imap") is None
+
+
+async def test_a_mailbox_has_to_be_selected(hass: HomeAssistant, imap):
+    await setup(hass, imap)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"imap_entries": [], "setup_imap": False, "show_codes": False}
+    )
+    assert result["errors"] == {"imap_entries": "no_account"}
+
+
+async def test_forwarded_mail(hass: HomeAssistant, imap):
+    await setup(hass, imap)
+    sender, subject, text = MAILS["gls_today"]
+    forwarded = {"sender": "en@example.com", "subject": f"Fwd: {subject}", "text": f"Feladó: GLS <{sender}> {subject} {text}"}
+    await mail(hass, imap, "gls_today", **forwarded)
+    assert hass.states.get(ALL).state == "0"
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, "unknown_forwarder").translation_placeholders == {"address": "en@example.com"}
+
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    form = {"imap_entries": [imap.entry_id], "setup_imap": False, "show_codes": False}
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], {**form, "forwarders": ["en"]})
+    assert result["errors"] == {"forwarders": "invalid_address"}
+    await hass.config_entries.options.async_configure(flow["flow_id"], {**form, "forwarders": [" En@Example.com "]})
+    await hass.async_block_till_done()
+    assert entry.options["forwarders"] == ["en@example.com"]
+    assert issues.async_get_issue(DOMAIN, "unknown_forwarder") is None
+    await mail(hass, imap, "gls_today", **forwarded)
+    assert hass.states.get(ALL).state == "1"
 
 
 async def test_card_served(hass: HomeAssistant, hass_client, imap):

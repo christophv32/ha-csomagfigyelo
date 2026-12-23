@@ -87,6 +87,16 @@ MAILS = {
         "A csomagja holnap érkezik. A következőtől: MINTA GMBH Értesítések kérése 1Z0000000000000001"),
     "temu_early": ("temu@orders.temu.com", "Értesítés: Temu rendelésed kézbesítés alatt (#PO-090-00000000000000001)", "A csomagod"),
     "dhl_generic": ("noreply@dhl.com", "Your shipment is out for delivery", "Tracking Number: AB100000001DE"),
+    "dpd_prepared": ("noreply@dpd.hu", "Értesítés 10000000000001 küldemény előkészítéséről",
+        "Tisztelt Címzett! Értesítjük, hogy a(z) Mintashop partnerünk az Ön részére kézbesítendő csomago(ka)t készített össze."),
+    "kifli_order": ("info@kifli.hu", "Megrendelés a Kifli.hu-ról #1000000007",
+        "A megrendelés megerősítése #1000000007 Minta Mária +36301234567 Szo 2027. jan. 16. 8:00 - 9:00 Minta utca 1, 1111 Budapest "
+        "Emelet: 1 15 133,00 Ft Online fizetve - már fizetve Megjegyzés kapucsengő: 1 Hétfőtől - Vasárnap 06:00 - 23:00"),
+    "kifli_express": ("info@kifli.hu", "Megrendelés a Kifli.hu-ról #1000000008",
+        "A megrendelés megerősítése #1000000008 Minta Mária Pé 2027. jan. 15. 9:45-ig Minta utca 1, 1111 Budapest"),
+    "kifli_done": ("info@kifli.hu", "Milyen volt a vásárlásod?", "A megrendelés értékelése #1000000007 Milyen volt a vásárlásod?"),
+    "kifli_credit": ("info@kifli.hu", "Köszönjük a visszaküldési csomagolást", "Üdvözlünk, a fiókodban 200 kredit jóváírást kaptál."),
+    "kifli_news": ("info@kifli.hu", "Új, heti Xtra ajánlataid! 🛒", "Rendelj 2027. jan. 16. 8:00 - 9:00 között!"),
     "stranger": ("valaki@example.com", "Csomagod megérkezett", "Nyitókód: 111222333"),
     "fake": ("noreply@gls-hungary.com.example.com", "GLS 1234567890 mai kézbesítése", "Csomagszám: 1234567890"),
 }

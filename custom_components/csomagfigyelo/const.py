@@ -2,11 +2,18 @@
 from __future__ import annotations
 
 DOMAIN = "csomagfigyelo"
-VERSION = "0.3.0"
+VERSION = "0.4.0b1"
 
 CONF_IMAP_ENTRIES = "imap_entries"
 CONF_SETUP_IMAP = "setup_imap"
 CONF_SHOW_CODES = "show_codes"
+CONF_FORWARDERS = "forwarders"
+CONF_TENANT = "tenant"
+CONF_ACCOUNT = "m365_account"
+CONF_ACCOUNT_NAME = "m365_name"
+
+ENTRA_URL = "https://entra.microsoft.com/"
+PERSONAL_ACCOUNTS = "consumers"  # what Microsoft uses in the place of the tenant
 
 EVENT_IMAP = "imap_content"
 EVENT_PARCEL = f"{DOMAIN}_esemeny"
@@ -16,6 +23,9 @@ CARD_URL = f"/{DOMAIN}/csomagfigyelo-card.js"
 SERVICE_RECEIVED = "atvettem"
 SERVICE_TEST = "teszt"
 SERVICE_OLD_MAILS = "regi_levelek"
+
+ISSUE_MISSING_IMAP = "missing_imap"
+ISSUE_UNKNOWN_FORWARDER = "unknown_forwarder"
 
 # The IMAP integration passes on only the first 2048 characters of a mail, and most
 # couriers send large HTML mails. This template (evaluated on the full text) cuts out

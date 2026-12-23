@@ -1,7 +1,12 @@
 """The card gets on the list of dashboard resources, once."""
+from homeassistant.components.lovelace import const as lovelace_const
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+try:  # Home Assistant's own test package, from 2026.11
+    from pytest_homeassistant.common import MockConfigEntry
+except ImportError:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.csomagfigyelo import async_remove_entry
 from custom_components.csomagfigyelo.card import async_add_card
@@ -10,7 +15,8 @@ from custom_components.csomagfigyelo.const import CARD_URL, DOMAIN, VERSION
 
 async def _resources(hass):
     assert await async_setup_component(hass, "lovelace", {})
-    return hass.data["lovelace"].resources
+    lovelace = hass.data["lovelace"]  # a dict in the older versions
+    return lovelace["resources"] if isinstance(lovelace, dict) else lovelace.resources
 
 
 async def test_card_is_added_once(hass: HomeAssistant, hass_storage):
@@ -40,7 +46,10 @@ async def test_new_card_and_removal(hass: HomeAssistant):
 
 
 async def test_yaml_resources(hass: HomeAssistant):
-    assert await async_setup_component(hass, "lovelace", {"lovelace": {"mode": "yaml", "resources": []}})
+    config = {"mode": "yaml", "resources": []}
+    if hasattr(lovelace_const, "CONF_RESOURCE_MODE"):  # the newer versions have a setting of its own for this
+        config["resource_mode"] = "yaml"
+    assert await async_setup_component(hass, "lovelace", {"lovelace": config})
     assert await async_setup_component(hass, "frontend", {})
     await async_add_card(hass, CARD_URL, VERSION)
     assert f"{CARD_URL}?v={VERSION}" in hass.data["frontend_extra_module_url"].urls
