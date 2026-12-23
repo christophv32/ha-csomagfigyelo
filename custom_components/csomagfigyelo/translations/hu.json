@@ -12,7 +12,7 @@
         "data_description": {
           "imap_entries": "Azok az IMAP integrációval hozzáadott fiókok, amelyekre a futárok leveleit kapod.",
           "setup_imap": "Megadja az IMAP integrációnak azt a sablont, amellyel a hosszú futárlevelek is teljesen átjönnek. Ha már van saját sablonod, azt nem írja felül.",
-          "show_codes": "A csomagautomaták nyitókódja is látszik a kártyán. Csak akkor kapcsold be, ha a kijelzőt nem látja idegen."
+          "show_codes": "A csomagautomaták nyitó- és feladókódja is látszik a kártyán. Csak akkor kapcsold be, ha a kijelzőt nem látja idegen."
         }
       }
     },
@@ -36,7 +36,7 @@
         "data_description": {
           "imap_entries": "Azok az IMAP integrációval hozzáadott fiókok, amelyekre a futárok leveleit kapod.",
           "setup_imap": "Megadja az IMAP integrációnak azt a sablont, amellyel a hosszú futárlevelek is teljesen átjönnek. Ha már van saját sablonod, azt nem írja felül.",
-          "show_codes": "A csomagautomaták nyitókódja is látszik a kártyán. Csak akkor kapcsold be, ha a kijelzőt nem látja idegen."
+          "show_codes": "A csomagautomaták nyitó- és feladókódja is látszik a kártyán. Csak akkor kapcsold be, ha a kijelzőt nem látja idegen."
         }
       }
     },
@@ -54,6 +54,9 @@
       },
       "pickup": {
         "name": "Átvehető csomagok"
+      },
+      "sent": {
+        "name": "Feladott csomagok"
       }
     },
     "binary_sensor": {
@@ -65,7 +68,7 @@
   "services": {
     "atvettem": {
       "name": "Átvettem",
-      "description": "Leveszi a csomagot a listáról.",
+      "description": "Leveszi a csomagot a listáról. Az általad feladottakat is.",
       "fields": {
         "id": {
           "name": "Csomagszám",

@@ -54,6 +54,9 @@
       },
       "pickup": {
         "name": "Parcels to pick up"
+      },
+      "sent": {
+        "name": "Sent parcels"
       }
     },
     "binary_sensor": {
@@ -65,7 +68,7 @@
   "services": {
     "atvettem": {
       "name": "Received",
-      "description": "Takes the parcel off the list.",
+      "description": "Takes the parcel off the list. Works for sent parcels too.",
       "fields": {
         "id": {
           "name": "Parcel number",
