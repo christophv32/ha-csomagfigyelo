@@ -21,13 +21,17 @@ class CsomagfigyeloCard extends HTMLElement {
 
   static getConfigForm() {
     const main = this.kind === "in";
-    const labels = { sent: "Az általam feladott csomagok is", title: "Cím", timeline: "Idővonal a mai csomagokról", hide_empty: "Elrejtés, ha nincs csomag",
+    // the names of the watched mailboxes are only known to Home Assistant
+    const states = document.querySelector("home-assistant")?.hass?.states || {};
+    const boxes = Object.values(states).find((s) => s.attributes.postafiokok && s.attributes.csomagok)?.attributes.postafiokok || [];
+    const labels = { sent: "Az általam feladott csomagok is", title: "Cím", timeline: "Idővonal a mai csomagokról", hide_empty: "Elrejtés, ha nincs csomag", mailboxes: "Csak ezek a postafiókok (üresen mind)",
       max: "Legfeljebb ennyi csomag", design: "Megjelenés" };
     return {
       schema: [
         { name: "title", selector: { text: {} } },
         { name: "design", selector: { select: { mode: "dropdown", options: [
           { value: "szines", label: "Színes" }, { value: "tema", label: "A felület témája szerint" }] } } },
+        ...(boxes.length > 1 ? [{ name: "mailboxes", selector: { select: { multiple: true, mode: "list", options: boxes } } }] : []),
         ...(main ? [{ name: "sent", default: true, selector: { boolean: {} } }] : []),
         { type: "grid", name: "", schema: [
           ...(main ? [{ name: "timeline", default: true, selector: { boolean: {} } }] : []),
@@ -56,8 +60,14 @@ class CsomagfigyeloCard extends HTMLElement {
     if (out) this._renderSent(state); else this._render(state, sent);
   }
 
+  // the parcels of the chosen mailboxes; one with an unknown mailbox could be somebody's surprise
+  _mine(state) {
+    const items = state?.attributes.csomagok || [], only = [this._config.mailboxes || []].flat();
+    return only.length ? items.filter((i) => (i.postafiokok || []).some((b) => only.includes(b))) : items;
+  }
+
   _renderSent(state) {
-    const items = state?.attributes.csomagok || [];
+    const items = this._mine(state);
     const count = (...s) => items.filter((i) => s.includes(i.allapot)).length;
     const post = count("feladando"), way = count("feladva", "uton"), wait = count("atvetelre_var");
     const head = !state ? "Nincs beállítva a Csomagfigyelő"
@@ -75,7 +85,7 @@ class CsomagfigyeloCard extends HTMLElement {
   }
 
   _render(state, sentState) {
-    const items = state?.attributes.csomagok || [], sent = sentState?.attributes.csomagok || [];
+    const items = this._mine(state), sent = this._mine(sentState);
     const today = items.filter((i) => i.allapot === "ma_erkezik");
     const pickup = items.filter((i) => i.allapot === "atveheto");
     const active = items.filter((i) => i.allapot !== "kezbesitve").length;
