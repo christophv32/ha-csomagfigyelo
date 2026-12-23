@@ -51,6 +51,7 @@ def parse(name, when=NOW):
         ("allegro_way", {"id": "10000000000001", "felado": "Allegro", "allapot": "uton", "nap": "2027-01-18", "bolt": True}),
         ("allegro_today", {"id": "10000000000001", "felado": "Allegro", "allapot": "ma_erkezik", "nap": TODAY, "bolt": True}),
         ("allegro_late", {"id": "Z1002000300", "felado": "Allegro", "allapot": "uton", "nap": "2027-01-20", "bolt": True}),
+        ("allegro_mpl", {"id": "PN11K00000001", "felado": "Allegro", "allapot": "ma_erkezik", "nap": TODAY, "bolt": True}),
         ("allegro_dpd_new", {"id": "10000000000001", "allapot": "bejelentve"}),
         ("allegro_dpd_sent", {"id": "10000000000001", "felado": "Minta Sklep", "allapot": "uton"}),
         ("allegro_dpd_today", {"id": "10000000000001", "felado": "Minta Sklep", "allapot": "ma_erkezik", "nap": TODAY, "tol": "09:58", "ig": "10:58"}),
@@ -200,7 +201,7 @@ def test_life_of_a_parcel():
 
 
 @pytest.mark.parametrize(("name", "courier"), [
-    ("allegro_way", "dpd"), ("allegro_late", "packeta"), ("allegro_dhl", "dhl"), ("allegro_dpd_today", "dpd"), ("allegro_mpl_ready", "mpl"),
+    ("allegro_way", "dpd"), ("allegro_late", "packeta"), ("allegro_dhl", "dhl"), ("allegro_mpl", "mpl"), ("allegro_dpd_today", "dpd"), ("allegro_mpl_ready", "mpl"),
     ("allegro_mpl_done", "mpl"), ("allegro_fox_ready", "foxpost"), ("allegro_packeta", "packeta"),
 ])
 def test_courier_behind_allegro(name, courier):

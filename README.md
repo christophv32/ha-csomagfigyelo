@@ -76,7 +76,7 @@ A Home Assistant nem a rendes jelszavaddal lép be, hanem egy külön, bármikor
    gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com OR vinted.hu OR kifli.hu OR ertesitesek@allegro.com OR ertesitesek@allegro.hu OR ertesitesek@allegromail.com
    ```
 
-2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**. A Gmail csak az ezután érkező levelekre teszi rá a címkét. Ha a régieken is látni szeretnéd, jelöld be a szűrőnél a **Szűrő alkalmazása az egyező beszélgetésekre is** sort.
+2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**. A Gmail csak az ezután érkező levelekre teszi rá a címkét. Ha a régieken is látni szeretnéd, jelöld be a szűrőnél a **Szűrő alkalmazása az egyező beszélgetésekre is** sort. Ha már korábban létrehoztad a szűrőt, írd át a **Feladó** mezőjét a fenti listára, különben az újabb futárok és az Allegro levelei kimaradnak.
 
 A levelek a beérkezettek között is megmaradnak, csak kapnak egy címkét.
 

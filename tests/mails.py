@@ -110,6 +110,8 @@ MAILS = {
     "allegro_dhl": ("ertesitesek@allegro.com", "Csomagod már úton van a következő termékkel: Kék sapka!",
         "Szia Mária, Éppen most adták fel a csomagod. Várható kézbesítés Sze 20 jan. az átvételi ponton Szállítói és küldeményazonosító "
         "DHL JJD000000000000000000000001 Vásárlásod Kék sapka (10000000009) 1 egység"),
+    "allegro_mpl": ("ertesitesek@allegro.hu", "A futár ma érkezik. A következő termékeket tartalmazó csomagot szállítja ki: Kék sapka",
+        "Várható kiszállítás Ma nálad Szállító és küldemény azonosítója MPL PN11K00000001 Vásárlásod Kék sapka (10000000009) 1 egység"),
     "allegro_bought": ("ertesitesek@allegro.com", "Megvásároltad és kifizetted:  Kék sapka", "Kék sapka (10000000009) 1 egység DPD 1 390,00 Ft"),
     "allegro_seller": ("abc123@allegromail.com", "Az Ön rendelése",
         "A rendelésed kézbesítve lett. Csomag száma: 10000000000001, csomagkövetés: https://www.dpdgroup.com/"),

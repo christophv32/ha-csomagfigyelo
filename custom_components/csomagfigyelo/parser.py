@@ -347,7 +347,7 @@ def _month_day(text: str, before: str, when: datetime) -> str:
 
 def _allegro(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     """Allegro's own mails. The courier's mails use the same number, see ParcelBook."""
-    number = re.search(r"küldemény ?azonosító(?:ja)? (\D{2,100}?) ([A-Z]{0,4}\d{8,26}[A-Z]{0,2})\b", text, re.I)
+    number = re.search(r"küldemény ?azonosító(?:ja)? (\D{2,100}?) ((?=[A-Z0-9]*\d{8})[A-Z0-9]{8,30})\b", text, re.I)
     if not number:
         return None
     courier = next((k for k, c in COURIERS.items()
