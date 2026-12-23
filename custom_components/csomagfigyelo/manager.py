@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_change
@@ -26,8 +27,8 @@ from .const import (
     EVENT_SENT,
     ISSUE_MISSING_IMAP,
     ISSUE_UNKNOWN_FORWARDER,
-    TEST_PARCEL,
 )
+from .old_mails import async_fetch_old_mails
 from .parser import MA_ERKEZIK, SENT, address_of, names_a_courier, parse_mail
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ class ParcelManager:
         self.m365_state: dict[str, Any] = {}
         self._saved_since: str | None = None
         self._closed = False
+        self.mailbox: Any = None  # the Microsoft 365 mailbox, if there is one
         self.book = ParcelBook()
         self.items: list[dict[str, Any]] = []
         self.sent: list[dict[str, Any]] = []
@@ -148,28 +150,49 @@ class ParcelManager:
         self.async_process(data.get("sender") or "", data.get("subject") or "", text, _when(data.get("date")))
 
     @callback
-    def async_process(self, sender: str, subject: str, text: str, when: datetime) -> None:
-        """One mail; also used by the test action."""
+    def async_process(self, sender: str, subject: str, text: str, when: datetime, notify: bool = True) -> bool:
+        """One mail; also used by the actions. Returns whether it is about a parcel."""
         trusted = self.forwarders()
         update = parse_mail(sender, subject, text, when, trusted)
         if update is None:
             if address_of(sender) not in trusted and names_a_courier(sender, subject, text):
                 self._ask_about_forwarder(address_of(sender))
-            return
+            return False
         _LOGGER.debug("Parcel mail from %s: %s", update["futar_kod"], update["allapot"])
         parcel = self.book.apply(update, when)
         self._save()
         self._refresh()
-        if parcel is None:
-            return
+        if parcel is None or not notify:
+            return True
         # a mail read again after a restart, or an old one, is not news
         if dt_util.now() - when > timedelta(hours=12):
-            return
+            return True
         # an event of its own, so that notifications about incoming parcels stay quiet
         sent = parcel.get("irany") == SENT
         for item in self.sent if sent else self.items:
             if item["id"] == parcel["id"]:
                 self.hass.bus.async_fire(EVENT_SENT if sent else EVENT_PARCEL, item)
+        return True
+
+    async def async_read_old(self, days: int) -> dict[str, int]:
+        """The mails that came before the integration. No events: the user is looking at the card."""
+        accounts = [e for e in self.hass.config_entries.async_entries("imap") if e.entry_id in self._accounts]
+        mails = []
+        for account in accounts:
+            try:
+                mails += await async_fetch_old_mails(self.hass, account.data, days)
+            except Exception as err:
+                _LOGGER.debug("Old mails could not be read", exc_info=True)
+                raise HomeAssistantError(f"A(z) {account.title} postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva.") from err
+        if self.mailbox is not None:
+            try:
+                mails += await self.mailbox.async_old_mails(days)
+            except Exception as err:
+                _LOGGER.debug("Old mails could not be read", exc_info=True)
+                raise HomeAssistantError(f"A Microsoft 365-postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva.") from err
+        mails.sort(key=lambda m: m[3])
+        count = sum(self.async_process(*mail, notify=False) for mail in mails)
+        return {"levelek": count, "csomagok": len(self.items), "feladott": len(self.sent)}
 
     @callback
     def _ask_about_forwarder(self, address: str) -> None:
@@ -194,13 +217,13 @@ class ParcelManager:
     @callback
     def async_test(self) -> None:
         """A made-up courier mail for this afternoon, to try the card and the notifications."""
-        self.book.forget(TEST_PARCEL)  # so that it can be tried again
+        self.book.parcels.pop("1000000001", None)  # ticked off earlier: it has to appear again
         now = dt_util.now()
         window = f"{now:%H}:00 - {now + timedelta(hours=3):%H}:00"
         self.async_process(
             "noreply@gls-hungary.com",
-            f"GLS {TEST_PARCEL} mai kézbesítése",
-            f"Tervezett kézbesítés: {window} Feladó: Teszt webshop Csomagszám: {TEST_PARCEL}",
+            "GLS 1000000001 mai kézbesítése",
+            f"Tervezett kézbesítés: {window} Feladó: Teszt webshop Csomagszám: 1000000001",
             now,
         )
 

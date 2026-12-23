@@ -6,23 +6,23 @@ from pathlib import Path
 
 import voluptuous as vol
 
-from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
+from homeassistant.components import persistent_notification
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_TOKEN, Platform
-from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
+from homeassistant.core import Event, HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session, async_get_config_entry_implementation
 from homeassistant.helpers.typing import ConfigType
 
 from .application_credentials import tenant_context
+from .card import async_add_card, async_remove_card
 from .config_flow import setup_imap, uses_old_template
-from .const import CARD_URL, CONF_TENANT, DOMAIN, EVENT_IMAP, SERVICE_RECEIVED, SERVICE_TEST, VERSION
+from .const import CARD_URL, CONF_TENANT, DOMAIN, EVENT_IMAP, SERVICE_OLD_MAILS, SERVICE_RECEIVED, SERVICE_TEST, VERSION
 from .m365 import M365Mailbox
 from .manager import ParcelManager
 
-CARD_SCRIPT = f"{CARD_URL}?v={VERSION}"
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -57,12 +57,29 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def test(call: ServiceCall) -> None:
         _manager(hass).async_test()
 
+    async def old_mails(call: ServiceCall) -> ServiceResponse:
+        result = await _manager(hass).async_read_old(call.data["napok"])
+        persistent_notification.async_create(
+            hass,
+            f"{result['levelek']} futárlevelet találtam az elmúlt {call.data['napok']} napból. "
+            f"Most {result['csomagok']} érkező és {result['feladott']} feladott csomag van a listán.",
+            title="Csomagfigyelő: régi levelek",
+            notification_id=f"{DOMAIN}_regi_levelek",
+        )
+        return result if call.return_response else None
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_OLD_MAILS, old_mails,
+        vol.Schema({vol.Optional("napok", default=14): vol.All(vol.Coerce(int), vol.Range(min=1, max=30))}),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(DOMAIN, SERVICE_RECEIVED, received, vol.Schema({vol.Required("id"): cv.string}))
     hass.services.async_register(DOMAIN, SERVICE_TEST, test, vol.Schema({}))
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    await async_add_card(hass, CARD_URL, VERSION)
     if uses_old_template(hass, entry):
         setup_imap(hass, {**entry.options})
     manager = ParcelManager(hass, entry)
@@ -74,7 +91,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for event in mails:
             manager.async_handle_mail(event)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    add_extra_js_url(hass, CARD_SCRIPT)
     if CONF_TOKEN in entry.data:
         await _async_start_m365(hass, entry, manager)
 
@@ -101,6 +117,7 @@ async def _async_start_m365(hass: HomeAssistant, entry: ConfigEntry, manager: Pa
         hass, entry, OAuth2Session(hass, entry, implementation), manager.m365_state, manager.async_process,
         manager.forwarders,
     )
+    manager.mailbox = mailbox
 
     @callback
     def checked() -> None:
@@ -114,6 +131,11 @@ async def _async_start_m365(hass: HomeAssistant, entry: ConfigEntry, manager: Pa
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
-        remove_extra_js_url(hass, CARD_SCRIPT)
         await entry.runtime_data.async_save_now()
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Deleted by the user: the card goes with the last entry."""
+    if not any(e.entry_id != entry.entry_id for e in hass.config_entries.async_entries(DOMAIN)):
+        await async_remove_card(hass, CARD_URL)

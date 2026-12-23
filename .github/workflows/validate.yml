@@ -42,6 +42,7 @@ jobs:
       - run: pip install ${{ matrix.packages }}
       # the versions that this Home Assistant itself uses
       - run: |
-          constraints=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / 'package_constraints.txt')")
-          pip install -c "$constraints" home-assistant-frontend habluetooth aiodns
+          home=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent)")
+          imap=$(python -c "import json, sys; print(json.load(open(sys.argv[1]))['requirements'][0])" "$home/components/imap/manifest.json")
+          pip install -c "$home/package_constraints.txt" home-assistant-frontend habluetooth aiodns "$imap"
       - run: python -m pytest -q tests

@@ -13,6 +13,7 @@ from homeassistant.components.application_credentials import ClientCredential, a
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_entry_oauth2_flow, issue_registry as ir
 from homeassistant.setup import async_setup_component
 
@@ -429,6 +430,36 @@ async def test_mailbox_changed_during_the_sign_in(hass: HomeAssistant, hass_clie
         result = await sign_in(hass, hass_client_no_auth, aioclient_mock, result["flow_id"])
     assert result["reason"] == "wrong_account"
     assert entry.data["m365_account"] == "berlo.masik"
+
+
+async def test_old_mails(hass: HomeAssistant, aioclient_mock):
+    """The action reads the earlier mails once more, without events, and leaves the regular check alone."""
+    events = []
+    hass.bus.async_listen(EVENT_PARCEL, lambda e: events.append(e.data["futar"]))
+    serve(aioclient_mock, [])
+    entry = linked(hass)
+    await start(hass, entry)
+    since = entry.runtime_data.m365_state.get("since")
+    serve(aioclient_mock, [
+        message("a", "gls_today", NOW - timedelta(hours=1)),
+        message("b", "stranger", NOW - timedelta(hours=1)),
+        message("c", "dpd_today", NOW - timedelta(minutes=30), folder="junkemail"),
+    ], {"a": "gls_today"})
+    result = await hass.services.async_call(DOMAIN, "regi_levelek", {"napok": 20}, blocking=True, return_response=True)
+    assert result == {"levelek": 1, "csomagok": 1, "feladott": 0}
+    assert requested(aioclient_mock) == ["a"] and events == []
+    (query,) = [url.query["$filter"] for _, url, *_ in aioclient_mock.mock_calls if url.path.endswith("/messages")]
+    assert query == "receivedDateTime ge 2026-12-26T07:00:00Z"
+    assert entry.runtime_data.m365_state.get("since") == since
+
+
+async def test_old_mails_when_microsoft_is_down(hass: HomeAssistant, aioclient_mock):
+    serve(aioclient_mock, [])
+    await start(hass, linked(hass))
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(re.compile("https://graph.*"), status=503)
+    with pytest.raises(HomeAssistantError, match="Microsoft 365"):
+        await hass.services.async_call(DOMAIN, "regi_levelek", {}, blocking=True)
 
 
 async def test_deleted_credentials(hass: HomeAssistant, aioclient_mock):

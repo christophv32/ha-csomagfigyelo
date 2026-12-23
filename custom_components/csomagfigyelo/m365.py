@@ -1,7 +1,7 @@
 """Reads the couriers' mails from a Microsoft 365 mailbox through Microsoft Graph."""
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import AsyncIterator, Callable, Collection
 from datetime import datetime, timedelta
 import logging
 from typing import Any
@@ -31,7 +31,8 @@ OVERLAP = timedelta(minutes=10)  # mails do not always show up in the order of t
 BUSY = (408, 429)  # the answers of a busy token service: the sign-in itself is fine
 SKIPPED_FOLDERS = ("junkemail", "sentitems", "drafts", "outbox")
 
-type MailHandler = Callable[[str, str, str, datetime], None]
+type Mail = tuple[str, str, str, datetime]  # sender, subject, text, local time
+type MailHandler = Callable[[str, str, str, datetime], object]
 
 
 class GraphError(Exception):
@@ -140,11 +141,26 @@ class M365Mailbox(DataUpdateCoordinator[None]):
         return ids
 
     async def _read_new_mails(self) -> None:
-        if self._skipped is None:
-            self._skipped = await self._folders_to_skip()
         last = dt_util.parse_datetime(self.state.get("since") or "") or dt_util.utcnow() - FIRST_IMPORT
         start = last - OVERLAP
         self._seen = {key: when for key, when in self._seen.items() if when >= start}
+        async for mail, when in self._mails_since(start):
+            if mail["id"] in self._seen:
+                continue
+            if found := await self._courier_mail(mail, when):
+                try:
+                    self._handler(*found)
+                except Exception:  # one odd mail must not hold up the rest
+                    _LOGGER.exception("Could not process a mail")
+            self._seen[mail["id"]] = when
+            if when > last:
+                last = when
+                self.state["since"] = when.isoformat()
+
+    async def _mails_since(self, start: datetime) -> AsyncIterator[tuple[dict[str, Any], datetime]]:
+        """Every mail received since then, the oldest first."""
+        if self._skipped is None:
+            self._skipped = await self._folders_to_skip()
         url, params = GRAPH_URL / "me/messages", {
             "$select": "id,from,subject,receivedDateTime,parentFolderId,isDraft",
             "$filter": f"receivedDateTime ge {dt_util.as_utc(start):%Y-%m-%dT%H:%M:%SZ}",
@@ -154,32 +170,29 @@ class M365Mailbox(DataUpdateCoordinator[None]):
         while True:
             page = await self._get(url, params)
             for mail in page.get("value", []):
-                when = dt_util.parse_datetime(mail.get("receivedDateTime") or "")
-                if when is None or mail["id"] in self._seen:
-                    continue
-                await self._read_mail(mail, when)
-                self._seen[mail["id"]] = when
-                if when > last:
-                    last = when
-                    self.state["since"] = when.isoformat()
+                if (when := dt_util.parse_datetime(mail.get("receivedDateTime") or "")) is not None:
+                    yield mail, when
             if not (link := page.get("@odata.nextLink")):
                 return
             url, params = URL(link, encoded=True), None
 
-    async def _read_mail(self, mail: dict[str, Any], when: datetime) -> None:
+    async def _courier_mail(self, mail: dict[str, Any], when: datetime) -> Mail | None:
+        """The mail with its text, if it can be about a parcel."""
         if mail.get("isDraft") or mail.get("parentFolderId") in (self._skipped or ()):
-            return
+            return None
         sender = ((mail.get("from") or {}).get("emailAddress") or {}).get("address") or ""
         subject = mail.get("subject") or ""
         if not may_be_parcel_mail(sender, subject, self._forwarders()):
-            return
+            return None
         try:
             body = (await self._get(GRAPH_URL / "me/messages" / mail["id"], {"$select": "body"})).get("body") or {}
         except GraphError as err:
             if err.status == 404:
-                return  # deleted since the list was made
+                return None  # deleted since the list was made
             raise
-        try:
-            self._handler(sender, subject, html_to_text(body.get("content") or ""), dt_util.as_local(when))
-        except Exception:  # one odd mail must not hold up the rest
-            _LOGGER.exception("Could not process a mail")
+        return sender, subject, html_to_text(body.get("content") or ""), dt_util.as_local(when)
+
+    async def async_old_mails(self, days: int) -> list[Mail]:
+        """The courier mails of the last days once more, for the action. The regular check goes on as it was."""
+        start = dt_util.utcnow() - timedelta(days=days)
+        return [found async for mail, when in self._mails_since(start) if (found := await self._courier_mail(mail, when))]

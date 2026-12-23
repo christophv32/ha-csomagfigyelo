@@ -111,10 +111,6 @@ class ParcelBook:
         self.parcels[key] = _taken_off(self.parcels[key], now.isoformat())
         return True
 
-    def forget(self, pid: str) -> None:
-        """Drop a parcel, as if it had never been seen."""
-        self.parcels.pop(pid, None)
-
     def advance(self, now: datetime) -> None:
         """An order for a given day arrives on that day, without another mail."""
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()

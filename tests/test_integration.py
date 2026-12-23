@@ -7,7 +7,7 @@ import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.template import Template
 
@@ -120,11 +120,10 @@ async def test_actions(hass: HomeAssistant, imap):
     assert hass.states.get(TODAY).state == "1"
     await hass.services.async_call(DOMAIN, "atvettem", {"id": "1000000001"}, blocking=True)
     assert hass.states.get(ALL).state == "0"
+    await hass.services.async_call(DOMAIN, "teszt", blocking=True)  # again, after it was ticked off
+    assert hass.states.get(TODAY).state == "1"
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "atvettem", {"id": "nincs"}, blocking=True)
-    # the test parcel can be tried again
-    await hass.services.async_call(DOMAIN, "teszt", blocking=True)
-    assert hass.states.get(TODAY).state == "1"
 
 
 async def test_mailbox_deleted_and_added_again(hass: HomeAssistant, imap):
@@ -204,18 +203,6 @@ async def test_card_served(hass: HomeAssistant, hass_client, imap):
     assert resp.status == 200
 
 
-async def test_card_script_follows_the_entry(hass: HomeAssistant, imap):
-    with (
-        patch("custom_components.csomagfigyelo.add_extra_js_url") as add,
-        patch("custom_components.csomagfigyelo.remove_extra_js_url") as remove,
-    ):
-        await setup(hass, imap)
-        add.assert_called_once_with(hass, f"{CARD_URL}?v={VERSION}")
-        entry = hass.config_entries.async_entries(DOMAIN)[0]
-        assert await hass.config_entries.async_unload(entry.entry_id)
-        remove.assert_called_once_with(hass, f"{CARD_URL}?v={VERSION}")
-
-
 async def test_mail_before_the_entry_is_ready(hass: HomeAssistant, imap):
     from homeassistant.setup import async_setup_component
 
@@ -253,3 +240,67 @@ async def test_updates_the_old_template(hass: HomeAssistant, imap):
     await hass.config_entries.async_reload(hass.config_entries.async_entries(DOMAIN)[0].entry_id)
     await hass.async_block_till_done()
     assert imap.data["custom_event_data_template"] == IMAP_TEMPLATE
+
+
+async def test_old_mails(hass: HomeAssistant, imap, monkeypatch):
+    """In both folders, each mail once, in the order they came, without notifications."""
+    from collections import namedtuple
+    from email.message import EmailMessage
+    from email.utils import format_datetime
+
+    from homeassistant.components.imap import coordinator
+
+    Response = namedtuple("Response", "result lines")
+
+    def raw(name, when):
+        sender, subject, text = MAILS[name]
+        mail = EmailMessage()
+        mail["From"], mail["Subject"], mail["Message-ID"] = sender, subject, f"<{name}@x>"
+        mail["Date"] = format_datetime(when)
+        mail.set_content(text)
+        return mail.as_bytes()
+
+    now = datetime.now(TZ)
+    today, before = now.replace(hour=7), now.replace(day=13)
+    folders = {
+        "Csomag": [("gls_today", today)],
+        "INBOX": [("gls_today", today), ("dpd_done", today), ("dpd_new", before), ("fox_ready", before)],
+    }
+    asked, closed = [], []
+
+    class Client:
+        async def select(self, folder):
+            self.mails = folders[folder]
+            return Response("OK", [])
+
+        async def search(self, criteria, charset=None):
+            asked.append(criteria)
+            hits = [str(n) for n, (name, _) in enumerate(self.mails, 1) if criteria.endswith(f'"{MAILS[name][0].split("@")[1]}"')]
+            return Response("OK", [" ".join(hits).encode(), b"done"] if hits else [b"done"])
+
+        async def fetch(self, number, what):
+            assert what == "BODY.PEEK[]"  # must not mark it as read
+            return Response("OK", [b"1 FETCH", raw(*self.mails[int(number) - 1]), b")"])
+
+        async def logout(self):
+            closed.append(True)
+
+    async def connect(data):
+        return Client()
+
+    monkeypatch.setattr(coordinator, "connect_to_server", connect)
+    hass.config_entries.async_update_entry(imap, data={**imap.data, "folder": "Csomag"})
+    events = []
+    hass.bus.async_listen(EVENT_PARCEL, callback(lambda e: events.append(e.data)))
+    await setup(hass, imap)
+    result = await hass.services.async_call(DOMAIN, "regi_levelek", {"napok": 5}, blocking=True, return_response=True)
+    assert result == {"levelek": 4, "csomagok": 3, "feladott": 0}
+    assert hass.states.get(TODAY).attributes["osszefoglalo"] == "GLS (11:00–14:00)"
+    assert asked[0].startswith("SINCE 10-Jan-2027 ") and closed and events == []
+
+    async def fail(data):
+        raise TimeoutError
+
+    monkeypatch.setattr(coordinator, "connect_to_server", fail)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(DOMAIN, "regi_levelek", blocking=True)

@@ -73,7 +73,7 @@ A Home Assistant nem a rendes jelszavaddal lép be, hanem egy külön, bármikor
    gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com OR vinted.hu OR kifli.hu
    ```
 
-2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**.
+2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**. A Gmail csak az ezután érkező levelekre teszi rá a címkét. Ha a régieken is látni szeretnéd, jelöld be a szűrőnél a **Szűrő alkalmazása az egyező beszélgetésekre is** sort.
 
 A levelek a beérkezettek között is megmaradnak, csak kapnak egy címkét.
 
@@ -182,11 +182,21 @@ Az alkalmazás ugyanúgy készül, mint a Microsoft 365-nél, három különbsé
 
 ### Működik?
 
-**Fejlesztői eszközök → Műveletek → Csomagfigyelő: Teszt csomag** → felvesz egy kitalált, ma érkező csomagot. A kártyán a pipával leveheted.
+**Fejlesztői eszközök → Műveletek → Csomagfigyelő: Teszt csomag** → felvesz egy kitalált, ma érkező csomagot. A kártyán a pipával leveheted, és bármikor kérhetsz újat.
 
-IMAP-nál a már meglévő leveleid közül csak a legutolsót dolgozza fel, a lista az új levelekkel telik meg.
+### Már megjött levelek
+
+Telepítéskor csak a legutolsó levelet látja. A többit egy művelettel olvastathatod be:
+
+**Fejlesztői eszközök → Műveletek → Csomagfigyelő: Régi levelek beolvasása**
+
+Átnézi az elmúlt 14 nap futárleveleit (1 és 30 nap között állítható), és felteszi a listára a még úton lévő csomagokat. A figyelt mappán kívül a beérkezett levelek között is keres, így a címke nélküli régieket is megtalálja. Csak a futárcégek és a továbbított levelek között keres, semmit nem módosít, az olvasatlan levelek olvasatlanok maradnak. Értesítést ilyenkor nem küld.
+
+Microsoft 365-nél az első beállításkor az elmúlt 14 nap magától beolvasódik, de a művelet ott is használható.
 
 ## Kártya
+
+> **Nem látod a kártyát?** Előbb az integrációt kell hozzáadni a **Beállítások → Eszközök és szolgáltatások** alatt, a HACS csak letölti. Utána frissítsd az oldalt, telefonon zárd be és nyisd meg az alkalmazást. A kártya magától bekerül a **Beállítások → Irányítópultok → ⋮ → Erőforrások** közé. Ha az erőforrásaidat YAML-ban vezeted, neked kell felvenned: `/csomagfigyelo/csomagfigyelo-card.js`, típusa `module`.
 
 Irányítópult → szerkesztés → **Kártya hozzáadása → Magyar csomagfigyelő**. Magától megtalálja az adatokat, a beállításai kattintással módosíthatók:
 
@@ -291,7 +301,7 @@ actions:
 | `sensor.csomagfigyelo_feladott_csomagok` | amit te adtál fel, és még nem vették át |
 | `binary_sensor.csomagfigyelo_ma_jon_csomag` | be, ha ma futárt vársz |
 
-Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`.
+Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`, `csomagfigyelo.regi_levelek` (`napok`: 1–30).
 
 ## Adatvédelem
 
@@ -323,7 +333,8 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`.
 | Microsoft: `AADSTS7000215` | a titkos kód **értékét** add meg, ne az azonosítóját |
 | Microsoft: rendszergazdai jóváhagyás kell | add meg a jóváhagyást az Entrában az API-engedélyeknél |
 | „Újra be kell jelentkezni” | jelentkezz be újra; ha a titkos kód járt le, hozz létre újat, és vedd fel az alkalmazás hitelesítő adatai közé |
-| Nem látszik a kártya | frissítsd az oldalt Ctrl+F5-tel, telefonon zárd be és nyisd meg az alkalmazást |
+| Nem látszik a kártya | lásd a [Kártya](#kártya) résznél |
+| A korábban megjött csomagok hiányoznak | futtasd a **Régi levelek beolvasása** műveletet |
 
 Részletes napló:
 

@@ -5,4 +5,13 @@ atvettem:
       example: "1000000001"
       selector:
         text:
+regi_levelek:
+  fields:
+    napok:
+      default: 14
+      selector:
+        number:
+          min: 1
+          max: 30
+          unit_of_measurement: nap
 teszt:
