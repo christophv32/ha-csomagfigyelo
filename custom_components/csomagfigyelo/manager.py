@@ -104,6 +104,7 @@ class ParcelManager:
     @callback
     def async_test(self) -> None:
         """A made-up courier mail for this afternoon, to try the card and the notifications."""
+        self.book.parcels.pop("1000000001", None)  # ticked off earlier: it has to appear again
         now = dt_util.now()
         window = f"{now:%H}:00 - {now + timedelta(hours=3):%H}:00"
         self.async_process(
