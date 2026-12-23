@@ -12,8 +12,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .book import ParcelBook
-from .const import CONF_IMAP_ENTRIES, CONF_SHOW_CODES, DOMAIN, EVENT_IMAP, EVENT_PARCEL
-from .parser import MA_ERKEZIK, parse_mail
+from .const import CONF_IMAP_ENTRIES, CONF_SHOW_CODES, DOMAIN, EVENT_IMAP, EVENT_PARCEL, EVENT_SENT
+from .parser import MA_ERKEZIK, SENT, parse_mail
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,6 +31,7 @@ class ParcelManager:
         self._listeners: list = []
         self.book = ParcelBook()
         self.items: list[dict[str, Any]] = []
+        self.sent: list[dict[str, Any]] = []
 
     async def async_start(self) -> None:
         data = await self._store.async_load() or {}
@@ -54,6 +55,7 @@ class ParcelManager:
         now = dt_util.now()
         self.book.prune(now)
         self.items = self.book.items(now, self.show_codes)
+        self.sent = self.book.sent(now, self.show_codes)
         for listener in list(self._listeners):
             listener()
 
@@ -85,9 +87,11 @@ class ParcelManager:
         # a mail read again after a restart, or an old one, is not news
         if dt_util.now() - when > timedelta(hours=12):
             return
-        for item in self.items:
+        # an event of its own, so that notifications about incoming parcels stay quiet
+        sent = parcel.get("irany") == SENT
+        for item in self.sent if sent else self.items:
             if item["id"] == parcel["id"]:
-                self.hass.bus.async_fire(EVENT_PARCEL, item)
+                self.hass.bus.async_fire(EVENT_SENT if sent else EVENT_PARCEL, item)
 
     @callback
     def async_received(self, pid: str) -> bool:

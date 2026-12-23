@@ -1,4 +1,4 @@
-"""Magyar csomagfigyelő: incoming parcels from the couriers' mails."""
+"""Magyar csomagfigyelő: incoming and sent parcels from the couriers' mails."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,6 +14,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
+from .config_flow import setup_imap, uses_old_template
 from .const import CARD_URL, DOMAIN, EVENT_IMAP, SERVICE_RECEIVED, SERVICE_TEST, VERSION
 from .manager import ParcelManager
 
@@ -57,6 +58,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if uses_old_template(hass, entry):
+        setup_imap(hass, {**entry.options})
     manager = ParcelManager(hass, entry)
     await manager.async_start()
     entry.runtime_data = manager

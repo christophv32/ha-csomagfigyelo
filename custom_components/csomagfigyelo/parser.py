@@ -15,6 +15,13 @@ MA_ERKEZIK = "ma_erkezik"
 ATVEHETO = "atveheto"
 KEZBESITVE = "kezbesitve"
 
+# parcels the user sends to somebody else
+SENT = "feladott"
+FELADANDO = "feladando"
+FELADVA = "feladva"
+VAR_RA = "atvetelre_var"
+ATVETTE = "atvette"
+
 COURIERS: dict[str, dict[str, Any]] = {
     "gls": {"name": "GLS", "domains": ("gls-hungary.com", "gls-group.eu", "gls-group.com"),
             "track": "https://gls-group.eu/HU/hu/csomagkovetes?match={id}"},
@@ -36,6 +43,8 @@ COURIERS: dict[str, dict[str, Any]] = {
     "sameday": {"name": "Sameday", "domains": ("sameday.hu",), "track": ""},
     "dhl": {"name": "DHL", "domains": ("dhl.com", "dhl.hu"), "track": ""},
     "fedex": {"name": "FedEx", "domains": ("fedex.com",), "track": ""},
+    # not a courier, but it writes to the seller about every step
+    "vinted": {"name": "Vinted", "domains": ("vinted.hu", "vinted.com"), "track": ""},
 }
 
 _TIME = r"(\d{1,2}:\d{2})(?::\d{2})?"
@@ -46,12 +55,17 @@ _WINDOW = re.compile(
 )
 _DATE = r"(\d{4})[.\-/]\s?(\d{1,2})[.\-/]\s?(\d{1,2})"
 _COD = re.compile(r"utánvét(?:\s+összege?)?\s*:\s*(\d[\d ]*)", re.I)
-# Mails about parcels the user has sent, plus invoices and newsletters
-_IGNORE = re.compile(
-    r"kedves feladó|parcellocker dropoff|utánvét értesítő|sikeres megrendelés|igazolás foxpost"
-    r"|a címzett átvette|előkészítettük átadásra|számla érkezett|dinamikus csomagkövetés",
+_IGNORE = re.compile(r"számla érkezett|dinamikus csomagkövetés", re.I)  # invoices and newsletters
+# Mails about parcels the user has sent. "Minta Kft. által feladott" is an incoming one.
+_SENT = re.compile(
+    r"(?:kedves|tisztelt) feladó\b|parcellocker dropoff|utánvét értesítő|sikeres megrendelés"
+    r"|igazolás.{0,20} csomagfeladás|\ba címzett\b.{0,20} átvette|előkészítettük átadásra"
+    r"|(?:általad|\bön által) feladott|feladott csomagod(?:at)?\b.{0,60} átvette",
     re.I,
 )
+_ADDRESS = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+_FORWARDED = re.compile(r"^\s*(?:(?:fwd?|fw|továbbítva|továbbítás|továbbítom|tov|vs|tr|wg)\s*:\s*)+", re.I)
+_ORIGINAL_SENDER = re.compile(r"\b(?:feladó|from|küldő|von)\s*:[^@]{0,120}?(" + _ADDRESS + ")", re.I)
 
 
 def courier_of(sender: str) -> str | None:
@@ -63,10 +77,24 @@ def courier_of(sender: str) -> str | None:
     return None
 
 
+def unwrap(sender: str, subject: str, text: str) -> tuple[str, str, str]:
+    """Original sender, subject and text of a mail that the user forwarded from another mailbox."""
+    if courier_of(sender) or not (prefix := _FORWARDED.match(subject or "")):
+        return sender, subject, text
+    plain = html.unescape(text or "")
+    for match in _ORIGINAL_SENDER.finditer(plain[:4000]):
+        if courier_of(match[1]):
+            subject, rest = subject[prefix.end():], plain[match.end():]
+            # the rest of the header (date, subject, recipient) is not part of the mail
+            at = rest[:600].find(subject.strip()) if subject.strip() else -1
+            return match[1], subject, rest[at + len(subject.strip()):] if at >= 0 else rest
+    return sender, subject, text
+
+
 def clean_text(text: str) -> str:
     """Plain text on one line, from plain text, HTML or Markdown-like mail bodies."""
     text = re.sub(r"(?is)<(style|script|head)\b.*?</\1>", " ", text or "")
-    text = html.unescape(re.sub(r"(?s)<[^>]+>", " ", text))
+    text = html.unescape(re.sub(rf"(?s)<(?!{_ADDRESS}>)[^>]+>", " ", text))
     text = re.sub(r"\]\(\S*?\)", " ", text)  # Markdown link targets
     text = re.sub(r"[\u200b-\u200f\u034f\u00ad\ufeff]", "", text)
     return re.sub(r"[\s|*\[\]]+", " ", text).strip()
@@ -259,6 +287,87 @@ def _eurodis(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
             "felado": _first(r"melyet a (.{2,40}?) nev", text)}
 
 
+def _place(text: str) -> str:
+    """Parcel lockers and shops only: a home address is nobody's business."""
+    return text if re.search(r"automat|box|parcel|csomagpont|pont\b|shop", text, re.I) else ""
+
+
+def _gls_sent(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    out = {"id": _first((r"(\d{8,14}) számú csomag", r"csomagszám\w* tudja nyomon követni:?\s*(\d{8,14})",
+                         r"csomagszám:\s*(\d{8,14})"), text).lstrip("0")}
+    if re.search(r"utánvét értesítő", subject, re.I):
+        return out | {"allapot": ATVETTE}  # the money is transferred after the delivery
+    if re.search(r"sikeres megrendelés", subject, re.I):
+        return out | {"allapot": FELADANDO, "kod": _first(r"PIN-kód:\s*(\d{4,10})", text),
+                      "hely": _place(_first(r"kézbesítési cím:\s*(.{3,80}?)\s*(?:címzett|díjak)", text))}
+    out["hely"] = _place(_first(r"címzett neve és címe:\s*(.{3,120}?)[\s.]*(?:utánvét|a csomagot)", text))
+    if re.search(r"futárunk felvette", text, re.I):
+        return out | {"allapot": UTON}
+    if re.search(r"behelyezte", text, re.I):
+        return out | {"allapot": FELADVA}
+    return None
+
+
+def _foxpost_sent(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    out = {"id": _first(r"(CLFOX\d{8,})", text, subject)}
+    if "átvette" in subject:
+        return out | {"allapot": ATVETTE, "cimzett": _first(r"feladott csomagodat (.{2,60}?) sikeresen átvette", text)}
+    if "átadásra" in subject:
+        return out | {"allapot": UTON}
+    if re.search(r"csomagfeladás", subject, re.I):
+        return out | {"allapot": FELADVA, "cimzett": _first(r"címzett neve:\s*(.{2,60}?)\s*címzett tel", text),
+                      "hely": _first(r"célautomata:\s*(.{3,80}?)\s*feladás időpontja", text)}
+    return None
+
+
+def _vinted(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    """Sales only: about a purchase the courier writes too, and it would be listed twice."""
+    if item := re.match(r"(.{1,120}?) szállítási kódja\b", subject):
+        pid = _first(r"nyomkövetési kód:\s*([A-Z]{0,6} ?[\d ]{8,26}\d)", text).replace(" ", "")
+        return {
+            "id": pid, "targy": item[1], "allapot": FELADANDO,
+            "futar_kod": "foxpost" if pid.startswith("CLFOX") else "packeta" if re.fullmatch(r"Z\d{10}", pid) else next(
+                (k for k in ("gls", "foxpost", "packeta", "mpl", "dpd", "sameday")
+                 if re.search(rf"legközelebbi {COURIERS[k]['name']}\b|itt adhatod le: {COURIERS[k]['name']}\b", text, re.I)),
+                "vinted"),
+            "hatarido": _deadline(text, "szállítási határidő"),
+            "kod": _first(r"szállítási kód (\d{4,12})\b", text),
+        }
+    if not (item := re.match(r"Friss hírek a\(z\) (.{1,120}?) termékhez kapcsolódó", subject)):
+        return None
+    out = {"id": "", "targy": item[1]}
+    if "úton van a vevőhöz" in text:
+        return out | {"allapot": UTON, "varhato": _first(r"várható kiszállítása:\s*(.{5,40}?)\.?\s*\(", text)}
+    if re.search(r"arra várunk, hogy \S+ átvegye", text, re.I):
+        return out | {"allapot": VAR_RA}
+    if re.search(r"megkapta a megrendelését", text, re.I):
+        return out | {"allapot": ATVETTE}
+    return None
+
+
+_GENERIC_SENT: tuple[tuple[str, str], ...] = (
+    (ATVETTE, r"\bátvette|átvették|kézbesítettük|kézbesítve|sikeres(?:en)? kézbes|utánvét értesítő"),
+    (VAR_RA, r"átvételre vár|készen áll az? átvétel|\bátvehet"),
+    (UTON, r"úton van|futárunk felvette|felvettük|átvettük|átadtuk|átadásra|elfogadt|elindult"),
+    (FELADVA, r"feladtad|feladta\b|feladás|behelyez|leadt"),
+    (FELADANDO, r"sikeres megrendelés|regisztrál|létrehoz"),
+)
+
+
+def _generic_sent(courier: str, subject: str, text: str) -> dict[str, Any] | None:
+    """Keyword based, for the couriers whose mails to the sender are not known word for word."""
+    number = re.search(r"\bZ ?(\d{3}) ?(\d{4}) ?(\d{3})\b", f"{subject} {text}") if courier == "packeta" else None
+    pid = "Z" + "".join(number.groups()) if number else _first(
+        r"(?:csomag\w*|küldemény\w*|azonosító\w*|nyomkövet\w+)\D{0,20}?\b([A-Z]{0,5}\d{8,26}[A-Z]{0,2})\b", subject, text)
+    if not pid:
+        return None
+    for part in (subject, text[:600]):
+        for status, pattern in _GENERIC_SENT:
+            if re.search(pattern, part, re.I):
+                return {"id": pid, "allapot": status}
+    return None
+
+
 _GENERIC: tuple[tuple[str, str], ...] = (
     (KEZBESITVE, r"sikeresen (?:kézbes|átve)|kézbesítettük|kézbesítve|(?:has been|was|successfully) delivered"),
     (ATVEHETO, r"készen áll az? átvétel|\bátvehető|átveheted|átvételre vár|ready for (?:pick ?up|collection)"),
@@ -292,10 +401,13 @@ _RULES = {
 
 
 def parse_mail(sender: str, subject: str, text: str, when: datetime) -> dict[str, Any] | None:
-    """Update for one parcel, or None if the mail is not about an incoming parcel.
+    """Update for one parcel, or None if the mail is not about one.
+
+    A parcel that the user has sent has ``irany: feladott``, and states of its own.
 
     ``when`` is the local time of the mail.
     """
+    sender, subject, text = unwrap(sender, subject, text)
     courier = courier_of(sender)
     if not courier:
         return None
@@ -304,15 +416,22 @@ def parse_mail(sender: str, subject: str, text: str, when: datetime) -> dict[str
     subject, text = clean_text(subject), clean_text(f"{text} {links}")
     if _IGNORE.search(subject) or _IGNORE.search(text[:200]):
         return None
-    update = _RULES.get(courier, _generic)(subject, text, when)
-    if not update:
-        return None
+    if courier == "vinted" or _SENT.search(subject) or _SENT.search(text[:300]):
+        rule = {"gls": _gls_sent, "foxpost": _foxpost_sent, "vinted": _vinted}.get(courier)
+        update = rule(subject, text, when) if rule else _generic_sent(courier, subject, text)
+        if not update or not (update["id"] or update.get("targy")):
+            return None
+        update["irany"] = SENT
+    else:
+        update = _RULES.get(courier, _generic)(subject, text, when)
+        if not update:
+            return None
     if update["allapot"] == MA_ERKEZIK:
         update["nap"] = when.date().isoformat()
         if not update.get("kesik") and (window := _WINDOW.search(text)):
             update["tol"], update["ig"] = window[1].zfill(5), window[2].zfill(5)
-    if cod := _COD.search(text):
+    if cod := (None if courier == "vinted" else _COD.search(text)):
         if amount := int(cod[1].replace(" ", "") or 0):
             update["utanvet"] = amount
-    update["futar_kod"] = courier
+    update.setdefault("futar_kod", courier)
     return {k: v for k, v in update.items() if v not in ("", None) or k == "id"}

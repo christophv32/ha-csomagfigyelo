@@ -9,7 +9,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
-from .const import CONF_IMAP_ENTRIES, CONF_SETUP_IMAP, CONF_SHOW_CODES, DOMAIN, IMAP_TEMPLATE
+from .const import CONF_IMAP_ENTRIES, CONF_SETUP_IMAP, CONF_SHOW_CODES, DOMAIN, IMAP_TEMPLATE, OLD_IMAP_TEMPLATE
 
 IMAP_TEMPLATE_KEY = "custom_event_data_template"
 
@@ -34,15 +34,21 @@ def _schema(hass: HomeAssistant, d: dict[str, Any]) -> vol.Schema:
 
 
 @callback
-def _setup_imap(hass: HomeAssistant, user_input: dict[str, Any]) -> None:
+def setup_imap(hass: HomeAssistant, user_input: dict[str, Any]) -> None:
     """Give the mailboxes the template that passes on the whole mail (an existing template is left alone)."""
     if not user_input[CONF_SETUP_IMAP]:
         return
     for entry_id in user_input[CONF_IMAP_ENTRIES]:
         entry = hass.config_entries.async_get_entry(entry_id)
-        if entry and entry.domain == "imap" and not entry.data.get(IMAP_TEMPLATE_KEY):
+        if entry and entry.domain == "imap" and entry.data.get(IMAP_TEMPLATE_KEY) in (None, "", OLD_IMAP_TEMPLATE):
             hass.config_entries.async_update_entry(entry, data={**entry.data, IMAP_TEMPLATE_KEY: IMAP_TEMPLATE})
             hass.config_entries.async_schedule_reload(entry_id)
+
+
+def uses_old_template(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """A mailbox that 0.1.0 set up."""
+    accounts = [hass.config_entries.async_get_entry(i) for i in entry.options.get(CONF_IMAP_ENTRIES, [])]
+    return any(a and a.data.get(IMAP_TEMPLATE_KEY) == OLD_IMAP_TEMPLATE for a in accounts)
 
 
 class ParcelConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -56,7 +62,7 @@ class ParcelConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
         if user_input is not None:
             if user_input[CONF_IMAP_ENTRIES]:
-                _setup_imap(self.hass, user_input)
+                setup_imap(self.hass, user_input)
                 return self.async_create_entry(title="Csomagfigyelő", data={}, options=user_input)
             errors = {CONF_IMAP_ENTRIES: "no_account"}
         return self.async_show_form(step_id="user", data_schema=_schema(self.hass, user_input or {}), errors=errors)
@@ -74,7 +80,7 @@ class ParcelOptionsFlow(OptionsFlow):
         errors = {}
         if user_input is not None:
             if user_input[CONF_IMAP_ENTRIES]:
-                _setup_imap(self.hass, user_input)
+                setup_imap(self.hass, user_input)
                 return self.async_create_entry(data=user_input)
             errors = {CONF_IMAP_ENTRIES: "no_account"}
         return self.async_show_form(

@@ -4,21 +4,33 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from .parser import ATVEHETO, BEJELENTVE, COURIERS, KEZBESITVE, MA_ERKEZIK, UTON
+from .parser import (
+    ATVEHETO, ATVETTE, BEJELENTVE, COURIERS, FELADANDO, FELADVA, KEZBESITVE, MA_ERKEZIK, SENT, UTON, VAR_RA,
+)
 
 RANK = {BEJELENTVE: 0, UTON: 1, MA_ERKEZIK: 2, ATVEHETO: 3, KEZBESITVE: 4}
+RANK_SENT = {FELADANDO: 0, FELADVA: 1, UTON: 2, VAR_RA: 3, ATVETTE: 4}
+DONE = (KEZBESITVE, ATVETTE)
 STATUS_TEXT = {
     BEJELENTVE: "Bejelentve",
     UTON: "Úton",
     MA_ERKEZIK: "Ma érkezik",
     ATVEHETO: "Átvehető",
     KEZBESITVE: "Kézbesítve",
+    FELADANDO: "Feladásra vár",
+    FELADVA: "Feladva",
+    VAR_RA: "Átvételre vár",
+    ATVETTE: "Átvették",
 }
 FORGET_AFTER = timedelta(days=21)  # announced or on the way, but nothing happened since
 
 
 class ParcelBook:
-    """Parcels by number. ``parcels`` is plain JSON data, ready to be stored."""
+    """Parcels by number. ``parcels`` is plain JSON data, ready to be stored.
+
+    The sent ones have a ``feladott-`` prefix in their key: with shared mailboxes the same
+    parcel can be somebody's outgoing and somebody else's incoming one.
+    """
 
     def __init__(self, parcels: dict[str, dict[str, Any]] | None = None) -> None:
         self.parcels = parcels or {}
@@ -28,18 +40,21 @@ class ParcelBook:
         update = dict(update)
         pid = update.pop("id", "")
         courier = update["futar_kod"]
+        sent = update.get("irany") == SENT
+        rank = RANK_SENT if sent else RANK
         if not pid:
-            if not (pid := self._guess(update)):
+            if not (pid := self._guess_sent(update) if sent else self._guess(update)):
                 return None
+        key = f"{SENT}-{pid}" if sent else pid
         stamp = when.isoformat()
-        parcel = self.parcels.get(pid)
+        parcel = self.parcels.get(key)
         if parcel is None:
-            if update["allapot"] == KEZBESITVE:
+            if update["allapot"] in DONE:
                 return None  # never seen on its way, nothing to tell
-            parcel = self.parcels[pid] = {"id": pid, "allapot": "", "elso": stamp}
-        elif stamp < parcel["frissitve"] or RANK[update["allapot"]] < RANK[parcel["allapot"]]:
+            parcel = self.parcels[key] = {"id": pid, "allapot": "", "elso": stamp}
+        elif stamp < parcel["frissitve"] or rank[update["allapot"]] < rank[parcel["allapot"]]:
             # an older mail arrived late: it can only fill in what is missing
-            if RANK[update["allapot"]] > RANK[parcel["allapot"]]:
+            if rank[update["allapot"]] > rank[parcel["allapot"]]:
                 parcel["allapot"] = update["allapot"]
             for key, value in update.items():
                 parcel.setdefault(key, value)
@@ -47,7 +62,7 @@ class ParcelBook:
         before = {k: parcel.get(k) for k in ("allapot", "nap", "tol", "ig", "kesik")}
         if update["allapot"] == MA_ERKEZIK and "kesik" not in update:
             parcel.pop("kesik", None)  # a new delivery day, or a new time window
-        if courier == "eurodis" and "futar_kod" in parcel:
+        if courier in ("eurodis", "vinted") and "futar_kod" in parcel:
             update.pop("futar_kod")
         parcel.update(update)
         parcel["frissitve"] = stamp
@@ -59,7 +74,7 @@ class ParcelBook:
         courier, status = update["futar_kod"], update["allapot"]
         waiting = [
             p["id"] for p in self.parcels.values()
-            if p.get("futar_kod") == courier and p["allapot"] in (ATVEHETO, MA_ERKEZIK)
+            if p.get("futar_kod") == courier and p.get("irany") != SENT and p["allapot"] in (ATVEHETO, MA_ERKEZIK)
         ]
         if status == KEZBESITVE:
             return waiting[0] if len(waiting) == 1 else ""
@@ -67,12 +82,19 @@ class ParcelBook:
             return ""
         return f"{courier}-{update.get('nap') or status}"
 
+    def _guess_sent(self, update: dict[str, Any]) -> str:
+        """Vinted names only the item after the first mail: use the latest open parcel with it."""
+        same = [p for p in self.parcels.values()
+                if p.get("irany") == SENT and p.get("targy") == update["targy"] and p["allapot"] != ATVETTE]
+        return max(same, key=lambda p: p["elso"])["id"] if same else ""
+
     def received(self, pid: str) -> bool:
-        """The user has it. Kept until the end of the day so that a late mail does not bring it back."""
-        if pid not in self.parcels:
+        """Off the list. Kept for a while so that a late mail does not bring it back."""
+        parcel = self.parcels.get(pid) or self.parcels.get(f"{SENT}-{pid}")
+        if parcel is None:
             return False
-        self.parcels[pid]["allapot"] = KEZBESITVE
-        self.parcels[pid]["rejtve"] = True
+        parcel["allapot"] = ATVETTE if parcel.get("irany") == SENT else KEZBESITVE
+        parcel["rejtve"] = True
         return True
 
     def prune(self, now: datetime) -> None:
@@ -81,21 +103,22 @@ class ParcelBook:
             age = now - datetime.fromisoformat(p["frissitve"])
             if (
                 age > FORGET_AFTER
+                or (p["allapot"] == FELADANDO and p.get("hatarido") and p["hatarido"] < (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"))
                 or (p["allapot"] == ATVEHETO and not p.get("hatarido") and age > timedelta(days=7))
-                or (p["allapot"] == KEZBESITVE and age > timedelta(days=3))
+                or (p["allapot"] in DONE and age > timedelta(days=3))
                 or (p["allapot"] == MA_ERKEZIK and age > timedelta(days=3))
                 or (p["allapot"] == ATVEHETO and p.get("hatarido") and p["hatarido"] < now.strftime("%Y-%m-%dT%H:%M"))
             ):
                 del self.parcels[pid]
 
     def items(self, now: datetime, codes: bool = False) -> list[dict[str, Any]]:
-        """What to show now, the most urgent first."""
+        """The incoming parcels to show now, the most urgent first."""
         today = now.date().isoformat()
         out = []
         for p in self.parcels.values():
             updated = datetime.fromisoformat(p["frissitve"]).astimezone(now.tzinfo).date().isoformat()
             status = p["allapot"]
-            if p.get("rejtve") or (status == KEZBESITVE and updated != today):
+            if p.get("irany") == SENT or p.get("rejtve") or (status == KEZBESITVE and updated != today):
                 continue
             if status == MA_ERKEZIK and p.get("nap", today) < today:
                 continue  # not every courier writes after the delivery
@@ -116,7 +139,7 @@ class ParcelBook:
                 "cim": p.get("cim", ""),
                 "hatarido": p.get("hatarido", ""),
                 "utanvet": p.get("utanvet", 0),
-                "kovetes": "" if p["id"].startswith(f"{p.get('futar_kod')}-") else courier.get("track", "").format(id=p["id"]),
+                "kovetes": _track(p),
                 "frissitve": p["frissitve"],
             }
             if codes and status == ATVEHETO:
@@ -126,6 +149,44 @@ class ParcelBook:
         out.sort(key=lambda i: (order[i["allapot"]], i["nap"] or "9", i["tol"] or i["ig"] or "99", i["hatarido"] or "9"))
         return out
 
+    def sent(self, now: datetime, codes: bool = False) -> list[dict[str, Any]]:
+        """The parcels the user has sent: first what still has to be posted, then the latest news."""
+        out = []
+        for p in self.parcels.values():
+            updated = datetime.fromisoformat(p["frissitve"]).astimezone(now.tzinfo)
+            status = p["allapot"]
+            if p.get("irany") != SENT or p.get("rejtve") or (status == ATVETTE and updated.date() != now.date()):
+                continue
+            to_post = status == FELADANDO
+            item = {
+                "id": p["id"],
+                "futar": COURIERS.get(p.get("futar_kod", ""), {}).get("name", ""),
+                "futar_kod": p.get("futar_kod", ""),
+                "targy": p.get("targy", ""),
+                "cimzett": p.get("cimzett", ""),
+                "allapot": status,
+                "allapot_szoveg": STATUS_TEXT[status],
+                "hely": p.get("hely", ""),
+                "varhato": p.get("varhato", "") if status in (FELADVA, UTON) else "",
+                "hatarido": p.get("hatarido", "") if to_post else "",
+                "utanvet": p.get("utanvet", 0),
+                "kovetes": _track(p),
+                "frissitve": p["frissitve"],
+            }
+            if codes and to_post:
+                item["kod"] = p.get("kod", "")
+            out.append(item)
+        out.sort(key=lambda i: i["frissitve"], reverse=True)
+        out.sort(key=lambda i: (i["allapot"] != FELADANDO, i["allapot"] == ATVETTE))
+        return out
+
+
+def _track(parcel: dict[str, Any]) -> str:
+    courier = parcel.get("futar_kod", "")
+    if parcel["id"].startswith(f"{courier}-"):
+        return ""  # made up, see the guesses
+    return COURIERS.get(courier, {}).get("track", "").format(id=parcel["id"])
+
 
 def window_text(parcel: dict[str, Any]) -> str:
     """``13:22–15:22``, or ``kb. 16:56`` for a late parcel."""
@@ -134,6 +195,11 @@ def window_text(parcel: dict[str, Any]) -> str:
     if parcel.get("tol") and parcel.get("ig"):
         return f"{parcel['tol']}–{parcel['ig']}"
     return ""
+
+
+def summary_sent(items: list[dict[str, Any]]) -> str:
+    """``Kesztyű: Úton · Minta Mária: Átvették``."""
+    return " · ".join(f"{i['targy'] or i['cimzett'] or i['futar']}: {i['allapot_szoveg']}" for i in items)
 
 
 def summary(items: list[dict[str, Any]]) -> str:
