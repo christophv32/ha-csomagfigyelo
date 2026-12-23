@@ -34,6 +34,11 @@ def parse(name, when=NOW):
                        "cim": "1111 Budapest, Minta utca 1", "kod": "111222333", "hatarido": "2027-01-18T11:19"}),
         ("mpl_new", {"id": "PN11K00000001", "felado": "Minta Bolt", "allapot": "bejelentve"}),
         ("mpl_today", {"id": "PN11K00000001", "felado": "Minta Bolt", "allapot": "ma_erkezik", "nap": TODAY, "tol": "12:00", "ig": "15:00"}),
+        ("dpd_prepared", {"id": "10000000000001", "felado": "Mintashop", "allapot": "bejelentve"}),
+        ("kifli_order", {"id": "1000000007", "felado": "Kifli.hu", "allapot": "bejelentve", "nap": "2027-01-16", "tol": "08:00", "ig": "09:00",
+                         "idopontra": True}),
+        ("kifli_express", {"id": "1000000008", "felado": "Kifli.hu", "allapot": "ma_erkezik", "nap": TODAY, "tol": "08:00", "ig": "09:45"}),
+        ("kifli_done", {"id": "1000000007", "felado": "Kifli.hu", "allapot": "kezbesitve"}),
         ("dpd_new", {"id": "10000000000001", "felado": "Mintashop", "allapot": "bejelentve"}),
         ("dpd_today", {"id": "10000000000001", "felado": "Mintashop", "allapot": "ma_erkezik", "nap": TODAY, "tol": "14:32", "ig": "15:32"}),
         ("dpd_done", {"id": "10000000000001", "allapot": "kezbesitve"}),
@@ -52,7 +57,7 @@ def test_recognised(name, expected):
     assert update == expected
 
 
-@pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "stranger", "fake"])
+@pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "stranger", "fake", "kifli_credit", "kifli_news"])
 def test_ignored(name):
     assert parse(name) is None
 
@@ -120,6 +125,42 @@ def book_with(*names):
         when = NOW + timedelta(minutes=n)
         book.apply(parse(name, when), when)
     return book
+
+
+def test_order_for_another_day():
+    book = book_with("kifli_order")
+    (item,) = book.items(NOW)
+    assert (item["allapot"], item["nap"], item["idoablak"]) == ("bejelentve", "2027-01-16", "08:00–09:00")
+    book.advance(NOW)
+    assert book.items(NOW)[0]["allapot"] == "bejelentve"
+    tomorrow = datetime(2027, 1, 16, 0, 0, 5, tzinfo=NOW.tzinfo)
+    book.advance(tomorrow)
+    book.prune(tomorrow)
+    (item,) = book.items(tomorrow)
+    assert (item["allapot"], item["idoablak"]) == ("ma_erkezik", "08:00–09:00")
+    done = tomorrow + timedelta(hours=9)
+    assert book.apply(parse("kifli_done", done), done)["allapot"] == "kezbesitve"
+    assert book.items(done)[0]["allapot"] == "kezbesitve"
+
+
+def test_order_made_long_before():
+    book = ParcelBook()
+    early = NOW - timedelta(days=6)
+    book.apply(parse("kifli_order", early), early)
+    day = datetime(2027, 1, 16, 6, 0, tzinfo=NOW.tzinfo)
+    book.advance(day)
+    book.prune(day)
+    assert book.items(day)[0]["allapot"] == "ma_erkezik"
+
+
+def test_order_for_today_and_an_old_one():
+    day = datetime(2027, 1, 16, 7, 0, tzinfo=NOW.tzinfo)
+    assert parse("kifli_order", day)["allapot"] == "ma_erkezik"
+    book = book_with("kifli_order")  # read again days later
+    later = NOW + timedelta(days=5)
+    book.advance(later)
+    book.prune(later)
+    assert book.parcels == {}
 
 
 def test_life_of_a_parcel():

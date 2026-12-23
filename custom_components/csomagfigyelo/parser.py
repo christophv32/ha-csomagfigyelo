@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import html
 import re
 from typing import Any
+from urllib.parse import unquote
 
 BEJELENTVE = "bejelentve"
 UTON = "uton"
@@ -43,6 +44,8 @@ COURIERS: dict[str, dict[str, Any]] = {
     "sameday": {"name": "Sameday", "domains": ("sameday.hu",), "track": ""},
     "dhl": {"name": "DHL", "domains": ("dhl.com", "dhl.hu"), "track": ""},
     "fedex": {"name": "FedEx", "domains": ("fedex.com",), "track": ""},
+    # groceries with their own drivers
+    "kifli": {"name": "Kifli.hu", "domains": ("kifli.hu",), "track": ""},
     # not a courier, but it writes to the seller about every step
     "vinted": {"name": "Vinted", "domains": ("vinted.hu", "vinted.com"), "track": ""},
 }
@@ -72,6 +75,7 @@ _SENT = re.compile(
     re.I,
 )
 _ADDRESS = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+_LINK_DATA = re.compile(r"parcel_id=\d+|shippingRole=\w+")
 _FORWARDED = re.compile(r"^\s*(?:(?:fwd?|fw|továbbítva|továbbítás|továbbítom|tov|vs|tr|wg)\s*:\s*)+", re.I)
 _ORIGINAL_SENDER = re.compile(r"\b(?:feladó|from|küldő|von)\s*:[^@]{0,120}?(" + _ADDRESS + ")", re.I)
 
@@ -97,6 +101,22 @@ def unwrap(sender: str, subject: str, text: str) -> tuple[str, str, str]:
             at = rest[:600].find(subject.strip()) if subject.strip() else -1
             return match[1], subject, rest[at + len(subject.strip()):] if at >= 0 else rest
     return sender, subject, text
+
+
+def may_be_parcel_mail(sender: str, subject: str) -> bool:
+    """Whether the text of the mail is worth reading."""
+    return bool(courier_of(sender) or _FORWARDED.match(subject or ""))
+
+
+def html_to_text(raw: str) -> str:
+    """What the IMAP template does: the useful links and the text of a HTML mail.
+
+    Microsoft's link protection puts the original link URL-encoded into its own.
+    """
+    links = " ".join(_LINK_DATA.findall(unquote(raw)))
+    text = re.sub(r"(?is)<(style|script|head)\b.*?</\1>", " ", raw)
+    text = re.sub(rf"(?s)<(?!{_ADDRESS}>)[^>]+>", " ", text)
+    return f"{links} {re.sub(r'\s+', ' ', text)}".strip()
 
 
 def clean_text(text: str) -> str:
@@ -224,7 +244,36 @@ def _dpd(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
         return out | {"allapot": MA_ERKEZIK}
     if "feladás" in subject:
         return out | {"allapot": BEJELENTVE}
+    if "előkészítés" in subject:
+        return out | {"allapot": BEJELENTVE, "felado": _first(r"a\(z\) (.{2,40}?) partnerünk", text)}
     return _generic(subject, text, when, out)
+
+
+_MONTHS = ("jan", "feb", "már", "ápr", "máj", "jún", "júl", "aug", "sze", "okt", "nov", "dec")
+_KIFLI_TIME = re.compile(
+    rf"(\d{{4}})\.\s*({'|'.join(_MONTHS)})\w*\.?\s*(\d{{1,2}})\.\s*{_TIME}\s*[-–]\s*(?:{_TIME}|ig\b)", re.I
+)
+
+
+def _kifli(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    """The order has the day and the time; the next mail comes only after the delivery."""
+    out = {"id": _first(r"#(\d{8,12})\b", subject, text), "felado": "Kifli.hu"}
+    if not out["id"]:
+        return None
+    if subject.startswith("Milyen volt a vásárlásod"):
+        return out | {"allapot": KEZBESITVE}
+    if not subject.startswith("Megrendelés") or not (time := _KIFLI_TIME.search(text)):
+        return None
+    try:
+        day = datetime(int(time[1]), _MONTHS.index(time[2].lower()) + 1, int(time[3])).date()
+    except ValueError:
+        return None
+    out |= {"nap": day.isoformat(), "tol": time[4].zfill(5), "ig": (time[5] or "").zfill(5)}
+    if not time[5]:  # express: "19:45-ig", that is from now on
+        out |= {"tol": when.strftime("%H:%M") if day == when.date() else "", "ig": time[4].zfill(5)}
+    if day == when.date():
+        return out | {"allapot": MA_ERKEZIK}
+    return out | {"allapot": BEJELENTVE, "idopontra": True}  # see ParcelBook.advance
 
 
 def _packeta(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
@@ -414,7 +463,7 @@ def _generic(subject: str, text: str, when: datetime, known: dict[str, Any] | No
 
 _RULES = {
     "gls": _gls, "expressone": _expressone, "foxpost": _foxpost, "mpl": _mpl, "dpd": _dpd,
-    "packeta": _packeta, "alza": _alza, "gw": _gw, "ups": _ups, "temu": _temu, "eurodis": _eurodis,
+    "packeta": _packeta, "alza": _alza, "gw": _gw, "ups": _ups, "temu": _temu, "eurodis": _eurodis, "kifli": _kifli,
 }
 
 
@@ -430,7 +479,7 @@ def parse_mail(sender: str, subject: str, text: str, when: datetime) -> dict[str
     if not courier:
         return None
     # the only useful part of some mails is in a link, which clean_text drops
-    links = " ".join(re.findall(r"parcel_id=\d+|shippingRole=\w+", text or ""))
+    links = " ".join(_LINK_DATA.findall(text or ""))
     subject, text = clean_text(subject), clean_text(f"{text} {links}")
     if _IGNORE.search(subject) or _IGNORE.search(text[:200]):
         return None

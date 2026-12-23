@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from .book import ParcelBook
 from .const import (
+    CONF_ACCOUNT,
     CONF_IMAP_ENTRIES,
     CONF_SHOW_CODES,
     DOMAIN,
@@ -40,6 +41,8 @@ class ParcelManager:
         self._accounts: list[str] = options.get(CONF_IMAP_ENTRIES) or []
         self._store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
         self._listeners: list = []
+        self.m365_state: dict[str, Any] = {}
+        self._saved_since: str | None = None
         self.book = ParcelBook()
         self.items: list[dict[str, Any]] = []
         self.sent: list[dict[str, Any]] = []
@@ -47,6 +50,11 @@ class ParcelManager:
     async def async_start(self) -> None:
         data = await self._store.async_load() or {}
         self.book = ParcelBook(data.get("parcels"))
+        account = self.entry.data.get(CONF_ACCOUNT)
+        state = data.get("m365") or {}
+        # another mailbox starts from the beginning
+        self.m365_state = state if state.get("account") == account else {"account": account}
+        self._saved_since = self.m365_state.get("since")
         self._refresh()
         self.entry.async_on_unload(self.hass.bus.async_listen(EVENT_IMAP, self.async_handle_mail))
         # midnight: "today" becomes yesterday; also drops the expired ones during the day
@@ -89,6 +97,7 @@ class ParcelManager:
     @callback
     def _refresh(self) -> None:
         now = dt_util.now()
+        self.book.advance(now)
         self.book.prune(now)
         self.items = self.book.items(now, self.show_codes)
         self.sent = self.book.sent(now, self.show_codes)
@@ -96,13 +105,27 @@ class ParcelManager:
             listener()
 
     @callback
-    def _save(self) -> None:
-        self._store.async_delay_save(lambda: {"parcels": self.book.parcels}, 2)
+    def _save(self, delay: float = 2) -> None:
+        self._store.async_delay_save(self._data, delay)
+
+    def _data(self) -> dict[str, Any]:
+        return {"parcels": self.book.parcels, "m365": self.m365_state}
+
+    @callback
+    def async_save_m365_state(self) -> None:
+        """Called after every check, so it writes only if there was a new mail, and not at once."""
+        if (since := self.m365_state.get("since")) != self._saved_since:
+            self._saved_since = since
+            self._save(60)
+
+    async def async_save_now(self) -> None:
+        """Before a reload, which would otherwise read the list without the last changes."""
+        await self._store.async_save(self._data())
 
     @callback
     def async_handle_mail(self, event: Event) -> None:
         data = event.data
-        if self._accounts and data.get("entry_id") not in self._accounts:
+        if data.get("entry_id") not in self._accounts:
             return
         custom = data.get("custom")
         text = custom if isinstance(custom, str) and custom.strip() else data.get("text") or ""

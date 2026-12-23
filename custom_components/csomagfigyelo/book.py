@@ -117,12 +117,21 @@ class ParcelBook:
         """Drop a parcel, as if it had never been seen."""
         self.parcels.pop(pid, None)
 
+    def advance(self, now: datetime) -> None:
+        """An order for a given day arrives on that day, without another mail."""
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        for p in self.parcels.values():
+            if p.get("idopontra") and p["allapot"] == BEJELENTVE and p["nap"] == now.date().isoformat():
+                p["allapot"] = MA_ERKEZIK
+                p["frissitve"] = max(p["frissitve"], midnight)
+
     def prune(self, now: datetime) -> None:
         """Drop the finished and forgotten parcels."""
         for pid, p in list(self.parcels.items()):
             age = now - datetime.fromisoformat(p["frissitve"])
             if (
                 age > FORGET_AFTER
+                or (p.get("idopontra") and p["allapot"] == BEJELENTVE and p["nap"] < now.date().isoformat())
                 or (p["allapot"] == FELADANDO and p.get("hatarido") and p["hatarido"] < (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"))
                 or (p["allapot"] == ATVEHETO and not p.get("hatarido") and age > timedelta(days=7))
                 or (p["allapot"] in DONE and not p.get("rejtve") and age > timedelta(days=3))

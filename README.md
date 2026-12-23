@@ -3,7 +3,7 @@
 [![Marketplace](https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 [![Validate](https://github.com/christophv32/ha-csomagfigyelo/actions/workflows/validate.yml/badge.svg)](https://github.com/christophv32/ha-csomagfigyelo/actions/workflows/validate.yml)
 
-Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag, és meddig veheted át**. Nem kell hozzá regisztráció, API-kulcs vagy futáronkénti belépés: a Home Assistant beépített **IMAP** integrációjára épül. A kártya vele együtt települ.
+Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag, és meddig veheted át**. Nem kell hozzá futáronkénti belépés: a leveleket a Home Assistant beépített **IMAP** integrációján át vagy közvetlenül a **Microsoft 365**-ből olvassa. A kártya vele együtt települ.
 
 <img src="images/kartya.png" alt="A csomagfigyelő kártya: ma érkező, átvehető és feladott csomagok" width="420">
 
@@ -25,9 +25,10 @@ Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag
 | Express One | feldolgozás, mai idősáv, késés, kézbesítés |
 | Foxpost | előértesítés, raktár, automata + kód + határidő, átvétel |
 | MPL (Magyar Posta) | feladás, mai idősáv |
-| DPD | feladás, mai idősáv, kézbesítés |
+| DPD | előkészítés, feladás, mai idősáv, kézbesítés |
 | Packeta | úton, átvehető + kód + határidő |
 | AlzaBox | átvehető + kód + határidő, átvétel |
+| Kifli.hu | rendelés a nappal és az idősávval, kiszállítás |
 | Gebrüder Weiss, UPS, Temu, Eurodis | úton, illetve a várható nap |
 | Sameday, DHL, FedEx | ⚠️ csak általános kulcsszavak alapján, valódi levélen még nem ellenőrizve |
 
@@ -49,6 +50,11 @@ A futárok bármikor átírhatják a leveleiket. Ha valamit nem ismer fel, [nyis
 
 Négy lépés, nagyjából 10 perc. Gmaillel mutatom, más szolgáltatónál is ugyanez a menete.
 
+**Microsoftos a leveleződ?** Akkor más az út:
+
+- **Céges fiók, saját domain (Microsoft 365)**: nem kell IMAP. Telepítsd a csomagfigyelőt a [4. lépés](#4-a-csomagfigyelő-telepítése-és-hozzáadása) szerint, és folytasd a [Microsoft 365](#microsoft-365-céges-fiók-saját-domain) résszel.
+- **Személyes fiók (@outlook.com, @hotmail.com, @live.com)**: lásd az [Outlook.com](#outlookcom-hotmail-live-személyes-fiók) részt.
+
 ### 1. Alkalmazásjelszó a postafiókhoz
 
 A Home Assistant nem a rendes jelszavaddal lép be, hanem egy külön, bármikor visszavonható jelszóval.
@@ -64,7 +70,7 @@ A Home Assistant nem a rendes jelszavaddal lép be, hanem egy külön, bármikor
 1. A Gmail keresőjében nyomd meg a jobb oldali szűrő ikont, és a **Feladó** mezőbe másold be ezt:
 
    ```text
-   gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com OR vinted.hu
+   gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com OR vinted.hu OR kifli.hu
    ```
 
 2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**.
@@ -98,17 +104,6 @@ A két jelölőnégyzet maradhat üresen.
 
 Add hozzá mindegyiket külön az IMAP integrációval, majd a 4. lépésben jelöld be mindet. A csomagok egy közös listába kerülnek.
 
-#### Outlook, Hotmail, Live (Microsoft)
-
-A Microsoft megszüntette a jelszavas belépést, ezért ezeket a fiókokat az IMAP integráció közvetlenül **nem éri el**. A megoldás: továbbítsd onnan a futárok leveleit egy olyan fiókba, amelyet a Home Assistant figyel (például egy ingyenes Gmailbe).
-
-1. Outlook a böngészőben → **Beállítások → Levelezés → Szabályok → Új szabály hozzáadása**.
-2. Feltétel: a feladó címe tartalmazza, például `foxpost.hu`, `gls-hungary.com` és a többi futár a fenti listából.
-3. Művelet: **Átirányítás** a figyelt címre. A **Továbbítás** is működik, a csomagfigyelő megtalálja benne az eredeti feladót.
-4. Ha a figyelt Gmailben a 2. lépés szűrőjét használod: az átirányított leveleket magától felismeri. Továbbításnál vegyél fel még egy szűrőt, amelyben a **Feladó** a saját Outlook-címed, és ugyanazt a `Csomag` címkét adja.
-
-Kézzel is továbbíthatsz egy-egy futárlevelet, de még aznap tedd, mert a „ma érkezik” a továbbítás napját jelenti.
-
 ### 4. A Csomagfigyelő telepítése és hozzáadása
 
 Home Assistant 2025.1 vagy újabb kell hozzá.
@@ -125,7 +120,7 @@ A gomb a saját Home Assistantedben nyitja meg a csomagfigyelőt. Ha inkább ké
 
 1. Telepítsd a **Magyar csomagfigyelő**-t.
 2. Ha a Home Assistant kéri, vagy kézzel másoltad be, indítsd újra. Régebbi verzión mindig indítsd újra.
-3. **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → Magyar csomagfigyelő**
+3. **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → Magyar csomagfigyelő → IMAP-postafiók**
 
 <img src="images/beallitas.png" alt="A csomagfigyelő beállításai" width="420">
 
@@ -133,11 +128,63 @@ A gomb a saját Home Assistantedben nyitja meg a csomagfigyelőt. Ha inkább ké
 - **Az IMAP beállítása helyettem**: hagyd bekapcsolva. Az IMAP integráció alapból csak a levelek első 2048 karakterét adja át, a futárok levelei pedig ennél jóval hosszabbak. Ez a kapcsoló megadja neki azt a sablont, amellyel a lényeg átjön.
 - **Nyitókódok megjelenítése**: a nyitó- és feladókódok is látszanak. Alapból ki van kapcsolva. Falra szerelt tabletnél gondold meg, ki látja.
 
+### Microsoft 365 (céges fiók, saját domain)
+
+A Microsoft megszüntette a jelszavas belépést, ezért ezeket a fiókokat az IMAP integráció nem éri el. A csomagfigyelő a Microsoft hivatalos felületén, a **Microsoft Graphon** át olvassa őket, a te saját alkalmazásregisztrációddal. Ezt egyszer kell létrehozni:
+
+1. Nyisd meg a [Microsoft Entra felügyeleti központot](https://entra.microsoft.com/) → **Alkalmazásregisztrációk** (App registrations) → **Új regisztráció**.
+   - **Név**: például `Home Assistant csomagfigyelő`.
+   - **Támogatott fióktípusok**: **Csak a saját szervezet** (egybérlős, Single tenant).
+   - **Átirányítási URI**: típusa **Web**, címe `https://my.home-assistant.io/redirect/oauth`
+2. Az áttekintő oldalról jegyezd fel az **Alkalmazás (ügyfél) azonosítóját** és a **Címtár (bérlő) azonosítóját**.
+3. **API-engedélyek** → **Engedély hozzáadása** → **Microsoft Graph** → **Delegált engedélyek** → `Mail.Read` → hozzáadás. Utána nyomd meg a **Rendszergazdai jóváhagyás megadása** gombot; ha nem te vagy a rendszergazda, őt kell megkérned rá.
+4. **Tanúsítványok és titkos kódok** → **Új titkos ügyfélkód**. Azonnal másold ki az **Értékét**, később már nem látszik. Legfeljebb 24 hónapig érvényes, írd fel, mikor jár le.
+5. Home Assistant → **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → Magyar csomagfigyelő → Microsoft 365 (céges fiók, saját domain)**.
+   - **Bérlőazonosító vagy domain**: a 2. pont bérlőazonosítója, vagy a saját domained.
+   - Első alkalommal a Home Assistant bekéri az alkalmazás adatait: **OAuth kliens azonosító** = az ügyfél-azonosító, **OAuth kliens titok** = a titkos kód értéke. Mentés után a varázsló bezárulhat: ilyenkor add hozzá újra az integrációt, és válaszd a **Folytatás a bejelentkezéssel** pontot.
+   - **Weboldal megnyitása** → bejelentkezel a Microsoft oldalán, és engedélyezed az olvasást.
+
+Jó tudni:
+
+- **Csak olvasni tud.** Nem küld, nem töröl és nem jelöl olvasottnak semmit.
+- Két percenként nézi meg az új leveleket, bármelyik mappában, az olvasottakat is. A **Levélszemét** és az elküldött levelek kimaradnak.
+- Minden új levélnek csak a feladóját, a tárgyát és az idejét kéri le. A **szövegét csak akkor**, ha futártól jött, vagy továbbított levél.
+- Az első alkalommal az elmúlt 14 nap leveleit is feldolgozza. Ha olyan csomag is megjelenik, amelyet már átvettél, a pipával leveheted.
+- Már IMAP-pal használod? A csomagfigyelő hárompontos menüjében az **Újrakonfigurálás** hozzáadja a Microsoft 365-öt is, a kettő együtt is működik.
+
+### Outlook.com, Hotmail, Live (személyes fiók)
+
+Személyes fióknál két lehetőséged van.
+
+#### Egyszerűbb: továbbítás IMAP-fiókba
+
+A futárok leveleit átirányítod egy olyan IMAP-fiókba, amelyet a Home Assistant figyel (például egy ingyenes Gmailbe). Nem kell hozzá alkalmazásregisztráció. Céges Microsoft 365-fióknál is működhet, de ott a külső átirányítás gyakran tiltva van.
+
+1. Outlook a böngészőben → **Beállítások → Levelezés → Szabályok → Új szabály hozzáadása**.
+2. Feltétel: a feladó címe tartalmazza, például `foxpost.hu`, `gls-hungary.com` és a többi futár a fenti listából.
+3. Művelet: **Átirányítás** a figyelt címre. A **Továbbítás** is működik, a csomagfigyelő megtalálja benne az eredeti feladót.
+4. Ha a figyelt Gmailben a 2. lépés szűrőjét használod: az átirányított leveleket magától felismeri. Továbbításnál vegyél fel még egy szűrőt, amelyben a **Feladó** a saját Outlook-címed, és ugyanazt a `Csomag` címkét adja.
+
+Kézzel is továbbíthatsz egy-egy futárlevelet, de még aznap tedd, mert a „ma érkezik” a továbbítás napját jelenti.
+
+#### Közvetlenül: saját alkalmazásregisztrációval
+
+Ehhez is a [Microsoft Entra felügyeleti központban](https://entra.microsoft.com/) kell alkalmazást regisztrálni, de **azt csak Entra-címtárban lehet létrehozni, és a személyes fiókhoz ilyen magától nem tartozik**. Kétféleképpen juthatsz hozzá:
+
+- nyitsz egy [ingyenes Azure-fiókot](https://azure.microsoft.com/free/), ahhoz jár egy címtár, vagy
+- létrehozza neked valaki, akinek saját Microsoft 365-je van. A te leveleidhez ettől nem fér hozzá, mert az alkalmazás csak azzal a fiókkal működik, amelyik bejelentkezik benne.
+
+Az alkalmazás ugyanúgy készül, mint a Microsoft 365-nél, három különbséggel:
+
+- **Támogatott fióktípusok**: **csak személyes Microsoft-fiókok** (Personal accounts only).
+- Rendszergazdai jóváhagyás nem kell, bejelentkezéskor te magad engedélyezed az olvasást.
+- Home Assistantben az **Outlook.com, Hotmail, Live (személyes fiók)** pontot válaszd. Bérlőt itt nem kér.
+
 ### Működik?
 
 **Fejlesztői eszközök → Műveletek → Csomagfigyelő: Teszt csomag** → felvesz egy kitalált, ma érkező csomagot. A kártyán a pipával leveheted.
 
-A már meglévő leveleid közül csak a legutolsót dolgozza fel, a lista az új levelekkel telik meg.
+IMAP-nál a már meglévő leveleid közül csak a legutolsót dolgozza fel, a lista az új levelekkel telik meg.
 
 ## Kártya
 
@@ -248,17 +295,18 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`.
 
 ## Adatvédelem
 
-- A leveleid feldolgozása **teljes egészében a saját Home Assistantedben** történik. Az integráció semmit nem küld ki, és nem kérdezi le a futárok oldalait.
+- A leveleid feldolgozása **teljes egészében a saját Home Assistantedben** történik. Az integráció semmit nem küld ki, és nem kérdezi le a futárok oldalait. Microsoft 365-nél közvetlenül a Microsofttól kéri le a leveleidet, köztes szolgáltatás nélkül.
 - A levelek szövegét nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A kipipált csomagnak csak a számát és a futárját őrzi meg további 21 napig, hogy egy újraolvasott levél ne hozza vissza. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem.
 - A csomaglista nem kerül be az előzmények adatbázisába.
 
 ## Tudnivalók
 
+- A Kifli.hu csak a rendeléskor és a kiszállítás után ír. A későbbi napra kért rendelés a kért napon magától „ma érkezik” lesz, de erről nem jön `csomagfigyelo_esemeny`. Értesítésnek a [reggeli összefoglalót](#értesítések) használd.
 - A feladott csomag útját csak addig látja, ameddig arról levelet kapsz. Pontosabb helyzetért nyisd meg a nyomkövető linket.
 - GLS-nél az átvételről csak utánvétes csomagnál (vagy Vinted-eladásnál) jön levél. A többit az X-szel vedd le, különben 3 hét után tűnik el.
 - A Vintedes leveleket a termék neve köti össze a feladókódos levéllel, ezért azokat az eladásokat követi, amelyek feladókódja már a telepítés után jött.
 - Ha egy futár nem ír levelet a kézbesítésről, a mai csomag **éjfélkor** lekerül a listáról. Másnapi új próbálkozásnál visszakerül.
-- Az IMAP integráció mindig a legfrissebb levelet adja tovább. Ha két futárlevél ugyanabban a másodpercben érkezik, az egyik kimaradhat.
+- Az IMAP integráció mindig a legfrissebb levelet adja tovább. Ha két futárlevél ugyanabban a másodpercben érkezik, az egyik kimaradhat. Microsoft 365-nél ez nem fordul elő.
 - A cégnevek a tulajdonosaik védjegyei. A projekt egyik futárcéghez sem kötődik.
 
 ## Hibakeresés
@@ -269,6 +317,11 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`.
 | Az IMAP hibás jelszót jelez | az alkalmazásjelszót írd be, ne a rendes jelszavadat, szóköz nélkül |
 | Jön levél, de nincs csomag | nézd meg, rákerült-e a `Csomag` címke, és be van-e kapcsolva „Az IMAP beállítása helyettem” |
 | „Hiányzik egy figyelt postafiók” javítási értesítés | törölted az IMAP-fiókot; ha újra felvetted, jelöld be a csomagfigyelő beállításaiban |
+| Microsoft: `AADSTS50194` | egybérlős az alkalmazásod: a **Microsoft 365** pontot válaszd, a saját bérlőazonosítóddal vagy domaineddel |
+| Microsoft: `AADSTS50011` | az átirányítási URI nem egyezik: típusa **Web**, címe `https://my.home-assistant.io/redirect/oauth` legyen |
+| Microsoft: `AADSTS7000215` | a titkos kód **értékét** add meg, ne az azonosítóját |
+| Microsoft: rendszergazdai jóváhagyás kell | add meg a jóváhagyást az Entrában az API-engedélyeknél |
+| „Újra be kell jelentkezni” | jelentkezz be újra; ha a titkos kód járt le, hozz létre újat, és vedd fel az alkalmazás hitelesítő adatai közé |
 | Nem látszik a kártya | frissítsd az oldalt Ctrl+F5-tel, telefonon zárd be és nyisd meg az alkalmazást |
 
 Részletes napló:

@@ -5,7 +5,7 @@ const COURIER = {
   mpl: ["MPL", "#00856f", "#fff"], dpd: ["DPD", "#dc0032", "#fff"], packeta: ["PKT", "#ba1b02", "#fff"],
   alza: ["ALZ", "#5a9e1f", "#fff"], gw: ["GW", "#f39200", "#1d1d1b"], ups: ["UPS", "#5b3a1e", "#ffb500"],
   temu: ["TEM", "#fb7701", "#fff"], eurodis: ["EUR", "#0a4f9e", "#fff"], sameday: ["SMD", "#d0112b", "#fff"],
-  dhl: ["DHL", "#ffcc00", "#d40511"], fedex: ["FDX", "#4d148c", "#ff6200"], vinted: ["VIN", "#007782", "#fff"],
+  dhl: ["DHL", "#ffcc00", "#d40511"], fedex: ["FDX", "#4d148c", "#ff6200"], kifli: ["KIF", "#6da305", "#fff"], vinted: ["VIN", "#007782", "#fff"],
 };
 const STEP = { bejelentve: 1, uton: 2, ma_erkezik: 3, atveheto: 4, kezbesitve: 4,
   feladando: 0, feladva: 1, uton_ki: 2, atvetelre_var: 3, atvette: 4 };
@@ -123,7 +123,7 @@ class CsomagfigyeloCard extends HTMLElement {
     if (i.allapot === "ma_erkezik") right = `<b>${esc(i.idoablak || "ma")}</b>${i.kesik ? '<em class="late">késik</em>' : this._left(i)}`;
     else if (i.allapot === "atveheto") right = `<b>Átvehető</b>${i.hatarido ? `<em>${this._until(i.hatarido)}</em>` : ""}`;
     else if (done) right = "<b>Megjött</b>";
-    else right = `<b>${esc(i.allapot_szoveg)}</b>${i.nap ? `<em>várhatóan ${this._day(i.nap)}</em>` : ""}`;
+    else right = `<b>${esc(i.allapot_szoveg)}</b>${i.nap ? `<em>várhatóan ${this._day(i.nap)}${i.idoablak ? ` ${esc(i.idoablak)}` : ""}</em>` : ""}`;
     if (i.hely) sub.push(i.hely);
     if (i.utanvet) sub.push(`utánvét ${i.utanvet.toLocaleString("hu-HU")} Ft`);
     return `<div class="row ${i.allapot}"><div class="logo" style="background:${bg};color:${fg}">${abbr}</div>

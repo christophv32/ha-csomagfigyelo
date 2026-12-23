@@ -1,6 +1,7 @@
 """Magyar csomagfigyelő: incoming and sent parcels from the couriers' mails."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import voluptuous as vol
@@ -8,17 +9,21 @@ import voluptuous as vol
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import Platform
+from homeassistant.const import CONF_TOKEN, Platform
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session, async_get_config_entry_implementation
 from homeassistant.helpers.typing import ConfigType
 
+from .application_credentials import tenant_context
 from .config_flow import setup_imap, uses_old_template
-from .const import CARD_URL, DOMAIN, EVENT_IMAP, SERVICE_RECEIVED, SERVICE_TEST, VERSION
+from .const import CARD_URL, CONF_TENANT, DOMAIN, EVENT_IMAP, SERVICE_RECEIVED, SERVICE_TEST, VERSION
+from .m365 import M365Mailbox
 from .manager import ParcelManager
 
 CARD_SCRIPT = f"{CARD_URL}?v={VERSION}"
+_LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -70,16 +75,44 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             manager.async_handle_mail(event)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     add_extra_js_url(hass, CARD_SCRIPT)
-    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    if CONF_TOKEN in entry.data:
+        await _async_start_m365(hass, entry, manager)
+
+    options = dict(entry.options)
+
+    async def reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+        if entry.options != options:  # the renewed Microsoft 365 token is in the data
+            await hass.config_entries.async_reload(entry.entry_id)
+
+    entry.async_on_unload(entry.add_update_listener(reload))
     return True
+
+
+async def _async_start_m365(hass: HomeAssistant, entry: ConfigEntry, manager: ParcelManager) -> None:
+    """Watch the Microsoft 365 mailbox. A problem with it does not stop the rest."""
+    try:
+        with tenant_context(entry.data[CONF_TENANT]):
+            implementation = await async_get_config_entry_implementation(hass, entry)
+    except ValueError:
+        _LOGGER.warning("The application credentials of Microsoft 365 have been deleted")
+        entry.async_start_reauth(hass)
+        return
+    mailbox = M365Mailbox(
+        hass, entry, OAuth2Session(hass, entry, implementation), manager.m365_state, manager.async_process
+    )
+
+    @callback
+    def checked() -> None:
+        manager.async_save_m365_state()
+
+    entry.async_on_unload(mailbox.async_add_listener(checked))
+    # the first import can take a while, so the start does not wait for it
+    entry.async_create_background_task(hass, mailbox.async_refresh(), f"{DOMAIN} first import")
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         remove_extra_js_url(hass, CARD_SCRIPT)
+        await entry.runtime_data.async_save_now()
     return unloaded
-
-
-async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)

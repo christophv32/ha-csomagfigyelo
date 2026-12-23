@@ -1,9 +1,21 @@
 {
+  "application_credentials": {
+    "description": "1. In the [Microsoft Entra admin center]({entra_url}) open your app registration.\n2. **Client ID**: the \"Application (client) ID\" on the overview page.\n3. **Client secret**: the *Value* of the secret under Certificates & secrets (not its ID).\n\n**After saving, start the wizard again** if it closes: Settings → Devices & services → Add integration → Magyar csomagfigyelő. It goes on with the sign-in."
+  },
   "config": {
     "step": {
       "user": {
         "title": "Hungarian parcel tracker",
-        "description": "Reads from the couriers' mails when your parcels arrive. Your mails do not leave Home Assistant.",
+        "description": "Reads from the couriers' mails when your parcels arrive. Your mails do not leave Home Assistant.\n\nWhere do you get the couriers' mails?",
+        "menu_options": {
+          "imap": "IMAP mailbox (Gmail, iCloud, your own provider)",
+          "m365": "Microsoft 365 (work account, own domain)",
+          "outlook": "Outlook.com, Hotmail, Live (personal account)"
+        }
+      },
+      "imap": {
+        "title": "IMAP mailboxes",
+        "description": "Select the mailboxes that receive the couriers' mails.",
         "data": {
           "imap_entries": "Watched mailboxes",
           "setup_imap": "Set up IMAP for me",
@@ -14,20 +26,80 @@
           "setup_imap": "Gives the IMAP integration the template that passes on long courier mails in full. An existing template is not overwritten.",
           "show_codes": "Show the parcel locker codes on the card. Turn it on only if strangers cannot see your screen."
         }
+      },
+      "m365": {
+        "title": "Microsoft 365",
+        "description": "You need an app registration of your own in the [Microsoft Entra admin center]({entra_url}), with the **Web** redirect URI `{redirect_url}`. The documentation shows it step by step.\n\nHere you give the tenant; in the next step Home Assistant asks for the client ID and the client secret.\n\nAfter the credentials have been saved, the wizard may close. If it does, just add the integration again: it goes on from there.",
+        "data": {
+          "tenant": "Tenant ID or domain"
+        },
+        "data_description": {
+          "tenant": "The \"Directory (tenant) ID\" of the app registration, or your own domain, such as example.com."
+        }
+      },
+      "outlook": {
+        "title": "Outlook.com, Hotmail, Live",
+        "description": "A personal account also needs an app registration in the [Microsoft Entra admin center]({entra_url}), but **it can only be made in an Entra directory**, which a personal account does not have by itself. A free Azure account comes with one, or somebody with a Microsoft 365 of their own can make it for you.\n\nSettings of the app registration: account type **Personal accounts only**, **Web** redirect URI `{redirect_url}`.\n\nIf you do not have one, forwarding the mails to an IMAP mailbox is easier, see the documentation. If you do, Home Assistant asks for the client ID and the client secret next.\n\nAfter the credentials have been saved, the wizard may close. If it does, just add the integration again: it goes on from there."
+      },
+      "reconfigure": {
+        "title": "Microsoft mailbox",
+        "description": "Which kind of account do you want to add, or change to?",
+        "menu_options": {
+          "m365": "Microsoft 365 (work account, own domain)",
+          "outlook": "Outlook.com, Hotmail, Live (personal account)"
+        }
+      },
+      "credentials_saved": {
+        "title": "One step left: sign in",
+        "description": "The client ID and the client secret have been saved. All that is left is to sign in with Microsoft, with the account that receives the couriers' mails.",
+        "menu_options": {
+          "sign_in": "Go on with the sign-in",
+          "start_over": "Start over"
+        }
+      },
+      "pick_implementation": {
+        "title": "Select the credentials",
+        "data": {
+          "implementation": "Credentials"
+        },
+        "data_description": {
+          "implementation": "The app registration to sign in with."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "Microsoft 365 no longer accepts the sign-in of **{account}**. If the client secret has expired, first add a new one under Settings → Devices & services → Application credentials (three-dot menu)."
       }
     },
     "error": {
-      "no_account": "Select at least one mailbox."
+      "no_account": "Select at least one mailbox.",
+      "invalid_tenant": "Give an ID or a domain, without https:// and spaces."
     },
     "abort": {
       "no_imap": "Add your mailbox with the IMAP integration first (Settings → Devices & services → Add integration → IMAP), then come back.",
-      "single_instance_allowed": "Already configured."
+      "single_instance_allowed": "Already configured.",
+      "wrong_account": "You have signed in with another account. Use the one that has been set up, or change it with Reconfigure.",
+      "no_mailbox": "The sign-in worked, but the mailbox cannot be read: {error}. Check that the account has an Exchange Online mailbox and that the app has the Mail.Read permission.",
+      "cannot_connect": "Microsoft Graph cannot be reached. Try again later.",
+      "reauth_successful": "Signed in again.",
+      "reconfigure_successful": "The Microsoft 365 mailbox has been set.",
+      "missing_credentials": "Add the client ID and the client secret of your app registration first.",
+      "missing_configuration": "Application credentials are not available.",
+      "authorize_url_timeout": "Creating the sign-in address took too long.",
+      "no_url_available": "Home Assistant has no address that can be used for the sign-in.",
+      "oauth_error": "Microsoft sent an unexpected answer.",
+      "oauth_failed": "The sign-in failed. Check the client secret.",
+      "oauth_timeout": "The sign-in took too long.",
+      "oauth_unauthorized": "Microsoft refused the sign-in. Check the client secret.",
+      "oauth_implementation_unavailable": "The sign-in is not available now.",
+      "user_rejected_authorize": "The sign-in was not allowed: {error}"
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Settings",
+        "description": "Connected Microsoft 365 mailbox: {m365}. You can add or change it with Reconfigure in the three-dot menu.",
         "data": {
           "imap_entries": "Watched mailboxes",
           "setup_imap": "Set up IMAP for me",

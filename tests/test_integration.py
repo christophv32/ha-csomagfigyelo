@@ -38,6 +38,7 @@ async def imap(hass: HomeAssistant, freezer):
 
 async def setup(hass, imap, **extra):
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    flow = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "imap"})
     result = await hass.config_entries.flow.async_configure(
         flow["flow_id"], {"imap_entries": [imap.entry_id], "setup_imap": False, "show_codes": False, **extra}
     )
@@ -56,6 +57,7 @@ async def mail(hass, imap, name, **extra):
 
 async def test_needs_imap(hass: HomeAssistant):
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    flow = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "imap"})
     assert flow["type"] is FlowResultType.ABORT and flow["reason"] == "no_imap"
 
 

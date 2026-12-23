@@ -2,11 +2,17 @@
 from __future__ import annotations
 
 DOMAIN = "csomagfigyelo"
-VERSION = "0.2.0"
+VERSION = "0.3.0b1"
 
 CONF_IMAP_ENTRIES = "imap_entries"
 CONF_SETUP_IMAP = "setup_imap"
 CONF_SHOW_CODES = "show_codes"
+CONF_TENANT = "tenant"
+CONF_ACCOUNT = "m365_account"
+CONF_ACCOUNT_NAME = "m365_name"
+
+ENTRA_URL = "https://entra.microsoft.com/"
+PERSONAL_ACCOUNTS = "consumers"  # what Microsoft uses in the place of the tenant
 
 EVENT_IMAP = "imap_content"
 EVENT_PARCEL = f"{DOMAIN}_esemeny"
