@@ -128,14 +128,17 @@ class ParcelConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
         if time.time() > until:
             return False
         with tenant_context(tenant):
-            return bool(await async_get_implementations(self.hass, DOMAIN))
+            if not await async_get_implementations(self.hass, DOMAIN):
+                return False
+        self._tenant = tenant  # the one offered here, whatever happens in another window
+        return True
 
     async def async_step_credentials_saved(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(step_id="credentials_saved", menu_options=["sign_in", "start_over"])
 
     async def async_step_sign_in(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Go on where the credentials were missing."""
-        self._tenant, _ = self.hass.data.pop(UNFINISHED)
+        self.hass.data.pop(UNFINISHED, None)
         return await self.async_step_pick_implementation()
 
     async def async_step_start_over(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -233,14 +236,15 @@ class ParcelConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
             account = f"{claims.get('tid', '')}.{claims.get('oid') or claims['sub']}"
         except (jwt.InvalidTokenError, KeyError):
             return self.async_abort(reason="oauth_error")
-        if self.source == SOURCE_REAUTH and account != self._get_reauth_entry().data[CONF_ACCOUNT]:
-            return self.async_abort(reason="wrong_account")
         try:
             await check_mailbox(async_get_clientsession(self.hass), token[CONF_ACCESS_TOKEN])
         except GraphError as err:
             return self.async_abort(reason="no_mailbox", description_placeholders={"error": str(err)})
         except (ClientError, TimeoutError):
             return self.async_abort(reason="cannot_connect")
+        # after the last wait, because Reconfigure could have changed the mailbox in the meantime
+        if self.source == SOURCE_REAUTH and account != self._get_reauth_entry().data[CONF_ACCOUNT]:
+            return self.async_abort(reason="wrong_account")
 
         data = {
             **data,

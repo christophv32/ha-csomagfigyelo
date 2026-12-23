@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import jwt
 import pytest
-from homeassistant import config_entries
+from homeassistant import config_entries, exceptions
 from homeassistant.components.application_credentials import ClientCredential, async_import_client_credential
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -373,6 +373,59 @@ async def test_reconfigure_without_credentials(hass: HomeAssistant, with_host):
     assert (await entry.start_reconfigure_flow(hass))["step_id"] == "credentials_saved"
 
 
+@pytest.mark.parametrize("status", [408, 429, 500])
+async def test_token_service_is_busy(hass: HomeAssistant, aioclient_mock, status):
+    if status == 408 and hasattr(exceptions, "OAuth2TokenRequestReauthError"):
+        pytest.skip("newer Home Assistant versions ask for a new sign-in themselves")
+    serve(aioclient_mock, [])
+    aioclient_mock.post(TOKEN_URL, status=status)
+    await start(hass, linked(hass, token=token(expires_at=time.time() - 1)))
+    assert not hass.config_entries.flow.async_progress()
+
+
+async def test_nothing_is_saved_after_the_unload(hass: HomeAssistant, aioclient_mock):
+    serve(aioclient_mock, [])
+    entry = linked(hass)
+    await start(hass, entry)
+    manager = entry.runtime_data
+    await hass.config_entries.async_unload(entry.entry_id)
+    with patch.object(manager._store, "async_delay_save") as save:
+        manager.async_test()
+    save.assert_not_called()
+
+
+@pytest.mark.no_credentials
+async def test_two_windows(hass: HomeAssistant, with_host):
+    """Each goes on with the tenant that it offered."""
+    await without_credentials(hass)
+    await save_credentials(hass)
+    first, second = await start_flow(hass), await start_flow(hass)
+    await hass.config_entries.flow.async_configure(second["flow_id"], {"next_step_id": "start_over"})
+    hass.data["csomagfigyelo_unfinished"] = "masik.example", time.time() + 60
+    result = await hass.config_entries.flow.async_configure(first["flow_id"], {"next_step_id": "sign_in"})
+    if result["type"] is FlowResultType.FORM:
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"implementation": "teszt"})
+    assert result["url"].startswith(f"https://login.microsoftonline.com/{TENANT}/")
+
+
+async def test_mailbox_changed_during_the_sign_in(hass: HomeAssistant, hass_client_no_auth, aioclient_mock, with_host):
+    serve(aioclient_mock, [])
+    entry = linked(hass)
+    await start(hass, entry)
+    flow = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+    if result["type"] is FlowResultType.FORM:
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"implementation": "teszt"})
+
+    async def changed(*_):
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "m365_account": "berlo.masik"})
+
+    with patch("custom_components.csomagfigyelo.config_flow.check_mailbox", side_effect=changed):
+        result = await sign_in(hass, hass_client_no_auth, aioclient_mock, result["flow_id"])
+    assert result["reason"] == "wrong_account"
+    assert entry.data["m365_account"] == "berlo.masik"
+
+
 async def test_deleted_credentials(hass: HomeAssistant, aioclient_mock):
     entry = linked(hass, auth_implementation="nincs")
     await start(hass, entry)
@@ -440,6 +493,17 @@ def test_html_with_protected_links():
     assert parse_mail(sender, subject, html_to_text(raw), NOW) == {
         "id": "1234567890", "allapot": "kezbesitve", "futar_kod": "gls",
     }
+
+
+def test_forwarded_survey():
+    """The number is only in the link, and that must survive the forwarding."""
+    sender, subject, _ = MAILS["gls_survey"]
+    raw = (f"<p>From: GLS &lt;{sender}&gt;<br>Subject: {subject}</p><p>Kedves Címzett!</p>"
+           '<a href="https://q.example/?shippingRole=consignee&amp;parcel_id=1234567890">Kitöltöm</a>')
+    update = parse_mail("maria@minta.example", f"FW: {subject}", html_to_text(raw), NOW, {"maria@minta.example"})
+    assert (update["id"], update["allapot"]) == ("1234567890", "kezbesitve")
+    shipper = parse_mail("maria@minta.example", f"FW: {subject}", html_to_text(raw.replace("consignee", "shipper")), NOW, {"maria@minta.example"})
+    assert shipper is None
 
 
 def test_forwarded_html():

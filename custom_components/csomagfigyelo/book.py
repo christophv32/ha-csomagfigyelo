@@ -34,6 +34,9 @@ class ParcelBook:
 
     def __init__(self, parcels: dict[str, dict[str, Any]] | None = None) -> None:
         self.parcels = parcels or {}
+        for key, parcel in self.parcels.items():
+            if parcel.get("rejtve"):  # 0.2.0 kept every detail of these
+                self.parcels[key] = _taken_off(parcel, parcel["frissitve"])
 
     def apply(self, update: dict[str, Any], when: datetime) -> dict[str, Any] | None:
         """Merge an update. Returns the parcel if its state or time changed."""
@@ -60,8 +63,10 @@ class ParcelBook:
             # an older mail arrived late: it can only fill in what is missing
             if rank[update["allapot"]] > rank[parcel["allapot"]]:
                 parcel["allapot"] = update["allapot"]
+            other_day = parcel.get("nap") != update.get("nap")
             for key, value in update.items():
-                parcel.setdefault(key, value)
+                if not (other_day and key in ("tol", "ig", "kesik")):  # the time window of an earlier attempt
+                    parcel.setdefault(key, value)
             return None
         before = {k: parcel.get(k) for k in ("allapot", "nap", "tol", "ig", "kesik")}
         if update["allapot"] == MA_ERKEZIK and parcel.get("nap") != update.get("nap"):
@@ -97,20 +102,12 @@ class ParcelBook:
 
     def received(self, pid: str, now: datetime) -> bool:
         """Off the list. The number is kept for a while, so that a mail read again does not bring it back."""
-        keys = [key for key in (pid, f"{SENT}-{pid}") if key in self.parcels]
-        if not keys:
+        # A bare number is the incoming one as long as that is known, also when it is already off the
+        # list: a second click must not take off the user's own parcel with the same number.
+        key = pid if pid in self.parcels else f"{SENT}-{pid}"
+        if key not in self.parcels:
             return False
-        # the same number can be there in both directions, one of them taken off earlier
-        key = next((k for k in keys if not self.parcels[k].get("rejtve")), keys[0])
-        parcel = self.parcels[key]
-        sent = parcel.get("irany") == SENT
-        self.parcels[key] = {
-            "id": parcel["id"],
-            "futar_kod": parcel.get("futar_kod", ""),
-            "allapot": ATVETTE if sent else KEZBESITVE,
-            "rejtve": True,
-            "frissitve": now.isoformat(),
-        } | ({"irany": SENT} if sent else {})
+        self.parcels[key] = _taken_off(self.parcels[key], now.isoformat())
         return True
 
     def forget(self, pid: str) -> None:
@@ -208,6 +205,18 @@ class ParcelBook:
         out.sort(key=lambda i: i["frissitve"], reverse=True)
         out.sort(key=lambda i: (i["allapot"] != FELADANDO, i["allapot"] == ATVETTE))
         return out
+
+
+def _taken_off(parcel: dict[str, Any], stamp: str) -> dict[str, Any]:
+    """Only what is needed to recognise its mails."""
+    sent = parcel.get("irany") == SENT
+    return {
+        "id": parcel["id"],
+        "futar_kod": parcel.get("futar_kod", ""),
+        "allapot": ATVETTE if sent else KEZBESITVE,
+        "rejtve": True,
+        "frissitve": stamp,
+    } | ({"irany": SENT} if sent else {})
 
 
 def _track(parcel: dict[str, Any]) -> str:

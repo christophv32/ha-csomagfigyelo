@@ -105,7 +105,7 @@ class M365Mailbox(DataUpdateCoordinator[None]):
         except ConfigEntryNotReady as err:  # the token could not be renewed now (newer Home Assistant)
             raise UpdateFailed(f"Token renewal: {err}") from err
         except ClientResponseError as err:  # the same in older versions, only the token request raises it
-            if 400 <= err.status < 500 and err.status != 429:
+            if 400 <= err.status < 500 and err.status not in (408, 429):
                 raise ConfigEntryAuthFailed("The Microsoft 365 sign-in has expired") from err
             raise UpdateFailed(f"Token renewal: {err.status}") from err
         except (ClientError, TimeoutError) as err:

@@ -290,6 +290,9 @@ def test_new_attempt_drops_the_old_window():
     assert book.items(NOW)[0]["idoablak"] == "11:00–14:00"  # same day: still valid
     assert book.apply(parse_mail(*no_window, tomorrow), tomorrow)
     assert book.items(tomorrow)[0]["idoablak"] == ""
+    # yesterday's mail read again, for example from another mailbox
+    book.apply(parse("gls_today"), NOW)
+    assert book.items(tomorrow)[0]["idoablak"] == ""
 
 
 @pytest.mark.parametrize(
@@ -331,13 +334,22 @@ def test_sent_parcel_taken_off_does_not_come_back():
     assert "cimzett" not in book.parcels["feladott-CLFOX100000000000009"]
 
 
-def test_taken_off_in_both_directions():
+def test_second_click_does_not_take_off_the_other_direction():
     book = book_with("fox_dropped")
     book.apply(parse("fox_ready") | {"id": "CLFOX100000000000009"}, NOW)
-    assert book.received("CLFOX100000000000009", NOW)
-    assert (len(book.items(NOW)), len(book.sent(NOW))) == (0, 1)
-    assert book.received("CLFOX100000000000009", NOW)
+    for _ in range(2):
+        assert book.received("CLFOX100000000000009", NOW)
+        assert (len(book.items(NOW)), len(book.sent(NOW))) == (0, 1)
+    assert book.received("feladott-CLFOX100000000000009", NOW)
     assert book.sent(NOW) == []
+
+
+def test_details_taken_off_before_the_update_are_dropped():
+    old = {"id": "1", "futar_kod": "foxpost", "allapot": "atvette", "rejtve": True, "irany": "feladott",
+           "frissitve": NOW.isoformat(), "elso": NOW.isoformat(), "kod": "123456", "cimzett": "Példa Péter"}
+    assert ParcelBook({"feladott-1": old}).parcels["feladott-1"] == {
+        "id": "1", "futar_kod": "foxpost", "allapot": "atvette", "rejtve": True, "irany": "feladott", "frissitve": NOW.isoformat(),
+    }
 
 
 def test_failed_delivery_of_a_sent_parcel():

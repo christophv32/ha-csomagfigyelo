@@ -47,6 +47,7 @@ class ParcelManager:
         self._listeners: list = []
         self.m365_state: dict[str, Any] = {}
         self._saved_since: str | None = None
+        self._closed = False
         self.book = ParcelBook()
         self.items: list[dict[str, Any]] = []
         self.sent: list[dict[str, Any]] = []
@@ -118,6 +119,8 @@ class ParcelManager:
 
     @callback
     def _save(self, delay: float = 2) -> None:
+        if self._closed:
+            return  # the next manager has the file now
         self._store.async_delay_save(self._data, delay)
 
     def _data(self) -> dict[str, Any]:
@@ -132,6 +135,7 @@ class ParcelManager:
 
     async def async_save_now(self) -> None:
         """Before a reload, which would otherwise read the list without the last changes."""
+        self._closed = True
         await self._store.async_save(self._data())
 
     @callback

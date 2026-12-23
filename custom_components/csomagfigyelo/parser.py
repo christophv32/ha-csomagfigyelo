@@ -100,7 +100,9 @@ def unwrap(sender: str, subject: str, text: str) -> tuple[str, str, str]:
             subject, rest = subject[prefix.end():], plain[match.end():]
             # the rest of the header (date, subject, recipient) is not part of the mail
             at = rest[:600].find(subject.strip()) if subject.strip() else -1
-            return match[1], subject, rest[at + len(subject.strip()):] if at >= 0 else rest
+            rest = rest[at + len(subject.strip()):] if at >= 0 else rest
+            # html_to_text and the IMAP template put these before the header
+            return match[1], subject, " ".join((rest, *_LINK_DATA.findall(plain[:match.start()])))
     return sender, subject, text
 
 
