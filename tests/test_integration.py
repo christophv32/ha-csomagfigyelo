@@ -1,0 +1,131 @@
+"""Config flow, mails through the IMAP event, actions."""
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.template import Template
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.csomagfigyelo.const import CARD_URL, DOMAIN, EVENT_PARCEL, IMAP_TEMPLATE
+
+from .mails import MAILS
+
+TZ = ZoneInfo("Europe/Budapest")
+TODAY = "sensor.csomagfigyelo_parcels_arriving_today"
+ALL = "sensor.csomagfigyelo_parcels"
+
+
+@pytest.fixture
+async def imap(hass: HomeAssistant, freezer):
+    await hass.config.async_set_time_zone("Europe/Budapest")
+    freezer.move_to(datetime(2027, 1, 15, 8, 0, tzinfo=TZ))
+    entry = MockConfigEntry(domain="imap", title="minta@example.com", data={"server": "imap.example.com"})
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def setup(hass, imap, **extra):
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"imap_entries": [imap.entry_id], "setup_imap": False, "show_codes": False, **extra}
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+async def mail(hass, imap, name, **extra):
+    sender, subject, text = MAILS[name]
+    hass.bus.async_fire(
+        "imap_content",
+        {"entry_id": imap.entry_id, "sender": sender, "subject": subject, "text": text, "date": datetime.now(TZ), **extra},
+    )
+    await hass.async_block_till_done()
+
+
+async def test_needs_imap(hass: HomeAssistant):
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert flow["type"] is FlowResultType.ABORT and flow["reason"] == "no_imap"
+
+
+async def test_mail_to_sensor(hass: HomeAssistant, imap):
+    events = []
+    hass.bus.async_listen(EVENT_PARCEL, callback(lambda e: events.append(e.data)))
+    assert (await setup(hass, imap))["type"] is FlowResultType.CREATE_ENTRY
+    assert hass.states.get(TODAY).state == "0"
+    await mail(hass, imap, "gls_today")
+    state = hass.states.get(TODAY)
+    assert state.state == "1"
+    assert state.attributes["osszefoglalo"] == "GLS (11:00–14:00)"
+    assert hass.states.get("binary_sensor.csomagfigyelo_parcel_arrives_today").state == "on"
+    await mail(hass, imap, "gls_today")
+    assert [(e["futar"], e["allapot"]) for e in events] == [("GLS", "ma_erkezik")]
+
+
+async def test_other_mailbox_and_custom_text(hass: HomeAssistant, imap):
+    await setup(hass, imap)
+    await mail(hass, imap, "gls_today", entry_id="masik")
+    assert hass.states.get(ALL).state == "0"
+    # the cut text is useless, the template's result has it all
+    await mail(hass, imap, "dpd_today", text="<html><he", custom=MAILS["dpd_today"][2])
+    assert hass.states.get(TODAY).attributes["osszefoglalo"] == "DPD (14:32–15:32)"
+
+
+async def test_old_mail_is_not_news(hass: HomeAssistant, imap):
+    events = []
+    hass.bus.async_listen(EVENT_PARCEL, callback(lambda e: events.append(e.data)))
+    await setup(hass, imap)
+    await mail(hass, imap, "fox_ready", date=datetime(2027, 1, 14, 9, 0, tzinfo=TZ))
+    assert hass.states.get("sensor.csomagfigyelo_parcels_to_pick_up").state == "1"
+    assert events == []
+
+
+async def test_template(hass: HomeAssistant):
+    text = "<html><head><style>" + "p{color:red}\n" * 2000 + "</style></head>" + "<!-- x -->" * 3000 + MAILS["gls_survey"][2]
+    result = Template(IMAP_TEMPLATE, hass).async_render({"text": text}, parse_result=True)
+    assert "parcel_id=1234567890" in result and "shippingRole=consignee" in result
+    assert "color" not in result and "<" not in result and len(result) < 8001
+
+
+async def test_sets_up_imap_once(hass: HomeAssistant, imap):
+    await setup(hass, imap, setup_imap=True)
+    assert imap.data["custom_event_data_template"] == IMAP_TEMPLATE
+    own = MockConfigEntry(domain="imap", title="b", data={"custom_event_data_template": "sajat"})
+    own.add_to_hass(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"imap_entries": [own.entry_id], "setup_imap": True, "show_codes": True}
+    )
+    await hass.async_block_till_done()
+    assert own.data["custom_event_data_template"] == "sajat"
+
+
+async def test_actions(hass: HomeAssistant, imap):
+    await setup(hass, imap)
+    await hass.services.async_call(DOMAIN, "teszt", blocking=True)
+    assert hass.states.get(TODAY).state == "1"
+    await hass.services.async_call(DOMAIN, "atvettem", {"id": "1000000001"}, blocking=True)
+    assert hass.states.get(ALL).state == "0"
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "atvettem", {"id": "nincs"}, blocking=True)
+
+
+async def test_card_served(hass: HomeAssistant, hass_client, imap):
+    await setup(hass, imap)
+    resp = await (await hass_client()).get(CARD_URL)
+    assert resp.status == 200
+
+
+async def test_mail_before_the_entry_is_ready(hass: HomeAssistant, imap):
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    await mail(hass, imap, "gls_today")
+    await setup(hass, imap)
+    assert hass.states.get(TODAY).state == "1"
+    await mail(hass, imap, "dpd_today")
+    assert hass.states.get(TODAY).state == "2"
