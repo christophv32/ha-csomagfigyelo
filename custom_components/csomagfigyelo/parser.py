@@ -201,7 +201,15 @@ def _gls(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
         return None
     if re.search(r"csomag\s?információ", subject, re.I):
         return out | {"allapot": BEJELENTVE, "nap": _day(text, "tervezett kézbesítés")}
-    return None
+    if "Csomagja érkezik" in subject:
+        # somebody has posted it in a parcel locker, and the courier has picked it up
+        return {
+            "id": _first(r"(\d{8,14}) csomagszámon", text),
+            "allapot": UTON,
+            "felado": _first(r"feladó neve és címe:\s*([^,\d]{2,40}),", text),
+            "hely": _place(_first(r"címzett neve és címe:\s*(.{3,120}?)[\s.]*(?:utánvét|a belföldi)", text)),
+        }
+    return _generic(subject, text, when, out) if pid else None
 
 
 def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
