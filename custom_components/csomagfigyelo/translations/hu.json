@@ -79,6 +79,16 @@
     "teszt": {
       "name": "Teszt csomag",
       "description": "Felvesz egy kitalált, ma érkező csomagot, hogy kipróbáld a kártyát és az értesítést."
+    },
+    "regi_levelek": {
+      "name": "Régi levelek beolvasása",
+      "description": "Átnézi a már megjött futárleveleket, és felteszi a listára a még úton lévő csomagokat. Csak olvas, a levelek olvasatlanok maradnak.",
+      "fields": {
+        "napok": {
+          "name": "Napok",
+          "description": "Ennyi napra visszamenőleg."
+        }
+      }
     }
   }
 }

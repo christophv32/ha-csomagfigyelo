@@ -79,6 +79,16 @@
     "teszt": {
       "name": "Test parcel",
       "description": "Adds a made-up parcel for today, to try the card and the notification."
+    },
+    "regi_levelek": {
+      "name": "Read old mails",
+      "description": "Goes through the courier mails that have already arrived and lists the parcels still on their way. Read-only, the mails stay unread.",
+      "fields": {
+        "napok": {
+          "name": "Days",
+          "description": "How many days to go back."
+        }
+      }
     }
   }
 }
