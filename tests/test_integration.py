@@ -10,7 +10,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.template import Template
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.csomagfigyelo.const import CARD_URL, DOMAIN, EVENT_PARCEL, IMAP_TEMPLATE
+from custom_components.csomagfigyelo.const import CARD_URL, DOMAIN, EVENT_PARCEL, EVENT_SENT, IMAP_TEMPLATE, OLD_IMAP_TEMPLATE
 
 from .mails import MAILS
 
@@ -129,3 +129,31 @@ async def test_mail_before_the_entry_is_ready(hass: HomeAssistant, imap):
     assert hass.states.get(TODAY).state == "1"
     await mail(hass, imap, "dpd_today")
     assert hass.states.get(TODAY).state == "2"
+
+
+async def test_sent_parcel_is_separate(hass: HomeAssistant, imap):
+    incoming, sent = [], []
+    hass.bus.async_listen(EVENT_PARCEL, callback(lambda e: incoming.append(e.data)))
+    hass.bus.async_listen(EVENT_SENT, callback(lambda e: sent.append(e.data)))
+    await setup(hass, imap)
+    await mail(hass, imap, "vinted_code")
+    await mail(hass, imap, "fox_dropped")
+    assert hass.states.get(ALL).state == "0"
+    state = hass.states.get("sensor.csomagfigyelo_sent_parcels")
+    assert state.state == "1" and state.attributes["osszefoglalo"] == "Kék sapka: Feladva"
+    assert incoming == [] and [e["allapot"] for e in sent] == ["feladando", "feladva"]
+    await hass.services.async_call(DOMAIN, "atvettem", {"id": "CLFOX100000000000009"}, blocking=True)
+    assert hass.states.get("sensor.csomagfigyelo_sent_parcels").state == "0"
+
+
+async def test_template_keeps_the_original_sender(hass: HomeAssistant):
+    text = "Feladó: GLS <noreply@gls-hungary.com> <b class='x'>Tárgy</b>"
+    assert Template(IMAP_TEMPLATE, hass).async_render({"text": text}).split() == ["Feladó:", "GLS", "<noreply@gls-hungary.com>", "Tárgy"]
+
+
+async def test_updates_the_old_template(hass: HomeAssistant, imap):
+    await setup(hass, imap, setup_imap=True)
+    hass.config_entries.async_update_entry(imap, data={**imap.data, "custom_event_data_template": OLD_IMAP_TEMPLATE})
+    await hass.config_entries.async_reload(hass.config_entries.async_entries(DOMAIN)[0].entry_id)
+    await hass.async_block_till_done()
+    assert imap.data["custom_event_data_template"] == IMAP_TEMPLATE

@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.csomagfigyelo.book import ParcelBook, summary
+from custom_components.csomagfigyelo.book import ParcelBook, summary, summary_sent
 from custom_components.csomagfigyelo.parser import clean_text, parse_mail
 
 from .mails import MAILS
@@ -52,9 +52,62 @@ def test_recognised(name, expected):
     assert update == expected
 
 
-@pytest.mark.parametrize("name", ["gls_sent", "fox_sent", "alza_order", "stranger", "fake"])
+@pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "stranger", "fake"])
 def test_ignored(name):
     assert parse(name) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("gls_order", {"id": "1000000005", "allapot": "feladando", "kod": "0123456", "hely": "GLS Automata Minta tér 1111 Budapest"}),
+        ("gls_dropped", {"id": "1000000005", "allapot": "feladva", "hely": "GLS Automata Minta tér, Minta tér 1. 1111 Budapest"}),
+        ("gls_sent", {"id": "1000000005", "allapot": "uton", "utanvet": 5000}),  # a home address is not kept
+        ("gls_cod", {"id": "1000000005", "allapot": "atvette", "utanvet": 5000}),
+        ("fox_dropped", {"id": "CLFOX100000000000009", "allapot": "feladva", "cimzett": "Példa Péter", "hely": "FOXPOST A-BOX Példa tér"}),
+        ("fox_partner", {"id": "CLFOX100000000000009", "allapot": "uton"}),
+        ("fox_sent", {"id": "CLFOX100000000000009", "allapot": "atvette", "cimzett": "Példa Péter"}),
+        ("packeta_sent", {"id": "Z1002000400", "allapot": "atvette"}),
+        ("vinted_code", {"id": "CLFOX100000000000009", "targy": "Kék sapka", "allapot": "feladando", "hatarido": "2027-01-20T16:34", "kod": "1234567"}),
+        ("vinted_way", {"id": "", "targy": "Kék sapka", "allapot": "uton", "varhato": "18. jan. - 22. jan"}),
+    ],
+)
+def test_sent(name, expected):
+    update = parse(name)
+    update.pop("futar_kod")
+    assert update.pop("irany") == "feladott"
+    assert update == expected
+
+
+def test_vinted_courier():
+    assert parse("vinted_code")["futar_kod"] == "foxpost"
+    assert parse("vinted_code_z")["futar_kod"] == "packeta"
+
+
+def forward(name, text, prefix="FW: "):
+    sender, subject, body = MAILS[name]
+    return "en@example.com", prefix + subject, text.format(sender=sender, subject=subject, body=body)
+
+
+@pytest.mark.parametrize("prefix", ["FW: ", "Fwd: ", "Továbbítva: ", "Fwd: FW: "])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "---------- Forwarded message --------- Feladó: Futár <{sender}> Date: 2027. jan. 15., P, 7:00 Subject: {subject} To: <en@example.com> {body}",
+        "<p><b>Feladó:</b> Futár &lt;<a href='mailto:{sender}'>{sender}</a>&gt;<br><b>Küldve:</b> 7:00<br><b>Címzett:</b> en<br><b>Tárgy:</b> {subject}</p>{body}",
+        "From: Futár <{sender}>\nSent: Friday\nTo: en@example.com\nSubject: {subject}\n\n{body}",
+    ],
+)
+@pytest.mark.parametrize("name", ["gls_today", "fox_ready", "gls_dropped", "vinted_code"])
+def test_forwarded(name, text, prefix):
+    assert parse_mail(*forward(name, text, prefix), NOW) == parse(name)
+
+
+def test_forwarded_stranger():
+    assert parse_mail(*forward("stranger", "From: <{sender}> {subject} {body}"), NOW) is None
+    assert parse_mail(*forward("fake", "From: <{sender}> {subject} {body}"), NOW) is None
+    # a courier mentioned in an ordinary mail is not a forwarded mail
+    assert parse_mail(*forward("gls_today", "From: <{sender}> {subject} {body}", ""), NOW) is None
 
 
 def test_clean_text():
@@ -117,3 +170,44 @@ def test_received():
     assert book.received("CLFOX100000000000001")
     assert book.items(NOW) == []
     assert not book.received("nincs")
+
+
+def test_life_of_a_sent_parcel():
+    book, states = ParcelBook(), []
+    for n, name in enumerate(("vinted_code", "fox_dropped", "vinted_way", "fox_partner", "vinted_wait", "fox_sent", "vinted_done")):
+        when = NOW + timedelta(minutes=n)
+        if changed := book.apply(parse(name, when), when):
+            states.append(changed["allapot"])
+        if name == "vinted_code":
+            assert book.sent(when)[0]["hatarido"] and "kod" not in book.sent(when)[0]
+            assert book.sent(when, codes=True)[0]["kod"] == "1234567"
+        if name == "vinted_way":
+            (item,) = book.sent(when, codes=True)
+            assert (item["futar"], item["targy"], item["cimzett"], item["hatarido"]) == ("Foxpost", "Kék sapka", "Példa Péter", "")
+            assert "kod" not in item and item["kovetes"].endswith("CLFOX100000000000009")
+    assert states == ["feladando", "feladva", "uton", "atvetelre_var", "atvette"]
+    assert book.items(NOW) == []  # never among the incoming ones
+    assert summary_sent(book.sent(NOW)) == "Kék sapka: Átvették"
+    assert book.sent(NOW + timedelta(days=1)) == []
+
+
+def test_same_parcel_in_both_directions():
+    """Shared mailboxes: one sends it, the other receives it."""
+    book = book_with("fox_dropped")
+    update = parse("fox_ready") | {"id": "CLFOX100000000000009"}
+    book.apply(update, NOW)
+    assert len(book.items(NOW)) == len(book.sent(NOW)) == 1
+    assert book.received("feladott-CLFOX100000000000009")
+    assert (len(book.items(NOW)), len(book.sent(NOW))) == (1, 0)
+
+
+def test_not_posted_in_time():
+    book = book_with("vinted_code")
+    book.prune(datetime(2027, 1, 21, 12, 0, tzinfo=NOW.tzinfo))
+    assert book.parcels
+    book.prune(datetime(2027, 1, 22, 12, 0, tzinfo=NOW.tzinfo))
+    assert not book.parcels
+
+
+def test_vinted_news_about_an_unknown_parcel():
+    assert not book_with("vinted_way").parcels

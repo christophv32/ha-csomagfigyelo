@@ -13,8 +13,18 @@ MAILS = {
         "Átvételi határidő: 2027.01.20 Ha nem veszed át Feladó: Minta Bolt Felhívjuk a figyelmedet"),
     "gls_survey": ("noreply@gls-hungary.com", "GLS elégedettségi kérdőív",
         '<html><body>Kedves Címzett! <a href="https://q.example/?shippingRole=consignee&parcel_id=1234567890">Kitöltöm</a></body></html>'),
+    "gls_order": ("doNotReply@gls-hungary.com", "Sikeres megrendelés | Order successful",
+        "SIKERES MEGRENDELÉS Megrendelésed sikeres volt. Csomag 1. Csomagszám: 01000000005 Görgess le! PIN-kód: 0123456 "
+        "Kézbesítési cím: GLS Automata Minta tér 1111 Budapest Címzett adatai: x"),
+    "gls_dropped": ("noreply@gls-hungary.com", "GLS csomagátvétel / parcellocker dropoff",
+        "***For English version please scroll down*** Kedves Feladó! Csomagját sikeresen behelyezte a GLS Automatába. "
+        "Címzett neve és címe: GLS Automata Minta tér, Minta tér 1. 1111 Budapest. Utánvét összege: 0 "
+        "A csomagot az alábbi csomagszámon tudja nyomon követni: 1000000005. (https://gls.example)"),
     "gls_sent": ("noreply@gls-hungary.com", "GLS csomagátvétel / parcellocker dropoff",
-        "Kedves Feladó! Tájékoztatjuk, hogy a 1234567890 számú csomagot futárunk felvette."),
+        "Kedves Feladó! Tájékoztatjuk, hogy a 1000000005 számú csomagot futárunk felvette a GLS Automatából. "
+        "Címzett neve és címe: Minta Mária, Minta utca 2. 1111 Budapest. Utánvét összege: 5000 HUF"),
+    "gls_cod": ("noreply@gls-hungary.com", "Utánvét értesítő / COD message",
+        "az általad feladott csomaghoz tartozó utánvét összegét Utánvét összege: 5000 HUF Csomagszám: 1000000005"),
     "eo_processing": ("ertesites@expressone.hu", "Küldemény feldolgozása megkezdődött",
         "Tisztelt Minta Mária! Értesítjük, hogy a(z) Minta Áruház partnerünk az Ön részére kézbesítendő küldeményét "
         "várhatóan 2027-01-16 napon kézbesítjük. 158000000000000000000001"),
@@ -35,7 +45,27 @@ MAILS = {
         "FOXPOST A-BOX Minta utca Csomagautomata pontos címe: 1111 Budapest, Minta utca 1. Megközelítés: jobb oldalt "
         "Nyitókód: 111222333 azonosítószáma: CLFOX100000000000001 Csomagátvétel határideje: 2027-01-18 11:19"),
     "fox_done": ("no-reply@foxpost.hu", "A csomagküldés teljesült", "Ezúton igazoljuk, hogy a folyamat lezárult."),
-    "fox_sent": ("no-reply@foxpost.hu", "Csomagodat a címzett átvette", "CLFOX100000000000009"),
+    "fox_dropped": ("no-reply@foxpost.hu", "Igazolás FOXPOST csomagfeladásról: CLFOX100000000000009",
+        f"{NAME} Alább található csomagfeladási igazolásod: Csomagszám: CLFOX100000000000009 Címzett neve: Példa Péter "
+        "Címzett telefonszáma: +36000000000 Célautomata: FOXPOST A-BOX Példa tér Feladás időpontja: 2027-01-15 07:14"),
+    "fox_partner": ("no-reply@foxpost.hu", "Csomagodat előkészítettük átadásra üzleti partnerünk részére",
+        f"{NAME} Tájékoztatunk, hogy a CLFOX100000000000009 számú külföldre küldött csomagodat átadtuk"),
+    "fox_sent": ("no-reply@foxpost.hu", "Csomagodat a címzett átvette",
+        f"{NAME} Ezúton értesítünk, hogy feladott csomagodat Példa Péter sikeresen átvette a FOXPOST automatából. CLFOX100000000000009"),
+    "packeta_sent": ("noreply@packeta.hu", "A címzett átvette a csomagot", "Csomag Z 100 2000 400 Tisztelt Feladó!"),
+    "vinted_code": ("no-reply@vinted.hu", "Kék sapka szállítási kódja – FELHASZNÁLHATÓ: 2027. 01. 20. 16:34",
+        "Kedves minta, Szállítási információk Termék: Kék sapka Nyomkövetési kód: CLFOX100000000000009 "
+        "Szállítási határidő: 2027. 01. 20. 16:34 Szállítási kód 1234567 A tranzakciót"),
+    "vinted_code_z": ("no-reply@vinted.hu", "Zöld sál szállítási kódja – FELHASZNÁLHATÓ: 2027. 01. 20. 16:34",
+        "Nyomkövetési kód: Z1002000400 Szállítási határidő: 2027. 01. 20. 16:34"),
+    "vinted_way": ("no-reply@vinted.hu", "Friss hírek a(z) Kék sapka termékhez kapcsolódó megrendelésről",
+        "Szia! A csomag úton van a vevőhöz! A termék várható kiszállítása: 18. jan. - 22. jan. (Kék sapka)."),
+    "vinted_wait": ("no-reply@vinted.hu", "Friss hírek a(z) Kék sapka termékhez kapcsolódó megrendelésről",
+        "Szia! Arra várunk, hogy minta123 átvegye a megrendelését."),
+    "vinted_done": ("no-reply@vinted.hu", "Friss hírek a(z) Kék sapka termékhez kapcsolódó megrendelésről",
+        "Szia! minta123 megkapta a megrendelését."),
+    "vinted_bought": ("no-reply@vinted.hu", "Friss hírek a(z) Piros cipő termékhez kapcsolódó megrendelésről",
+        "Szia! A csomag úton van! A termék várható kiszállítása: 18. jan. - 22. jan. (Piros cipő)."),
     "mpl_new": ("kozponti.ertesites@posta.hu", "Csomagot adtak fel neked",
         f"{NAME} Csomag adatai Feladó: Minta Bolt Csomagazonosító: PN11K00000001 Feladás dátuma: 2027.01.14."),
     "mpl_today": ("kozponti.ertesites@posta.hu", "Csomagja a kézbesítőnél van",
