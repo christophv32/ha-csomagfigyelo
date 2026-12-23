@@ -5,7 +5,7 @@
 
 Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag, és meddig veheted át**. Nem kell hozzá regisztráció, API-kulcs vagy futáronkénti belépés: a Home Assistant beépített **IMAP** integrációjára épül. A kártya vele együtt települ.
 
-<img src="images/kartya.png" alt="A csomagfigyelő kártya két ma érkező és egy átvehető csomaggal" width="420">
+<img src="images/kartya.png" alt="A csomagfigyelő kártya: ma érkező, átvehető és feladott csomagok" width="420">
 
 *(A képeken minden bolt, csomagszám és kód kitalált.)*
 
@@ -15,7 +15,7 @@ Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag
 - **Csomagautomaták**: hol van a csomag, mi a határidő, és ha kéred, a nyitókód is.
 - **Minden csomag egy helyen**, a bejelentéstől a kézbesítésig, nyomkövető linkkel és az utánvét összegével.
 - **Értesítés** bármelyik változásról, saját automatizmussal.
-- Az általad **feladott** csomagok leveleit kihagyja.
+- **Feladott csomagjaim**: külön részben vagy külön kártyán, hol tart, amit te küldtél el másnak. A Vinted-eladásaidat is ismeri.
 
 ## Futárok
 
@@ -30,6 +30,18 @@ Kiolvassa a futárok leveleiből, **mikor jön ma a futár, hol vár rád csomag
 | AlzaBox | átvehető + kód + határidő, átvétel |
 | Gebrüder Weiss, UPS, Temu, Eurodis | úton, illetve a várható nap |
 | Sameday, DHL, FedEx | ⚠️ csak általános kulcsszavak alapján, valódi levélen még nem ellenőrizve |
+
+### Amit te adsz fel másnak
+
+| Honnan jön a levél | Mit ismer fel |
+| --- | --- |
+| Foxpost | feladva, átadva a külföldi partnernek, a címzett átvette |
+| GLS | megrendelve + feladókód, automatában, a futár felvette, átvették (utánvétes csomagnál) |
+| Vinted (eladóként) | feladókód + határidő + a termék neve, úton, átvételre vár, átvették – Foxposttal, GLS-sel és Packetával is |
+| Packeta | ⚠️ a saját, feladónak szóló levelei csak kulcsszavak alapján, valódi levélen még nem ellenőrizve |
+| MPL, DPD, Sameday, Express One, a többi | ⚠️ csak kulcsszavak alapján, valódi levélen még nem ellenőrizve |
+
+Ha Vinteden **veszel**, azt a futár levele alapján az érkezők között látod.
 
 A futárok bármikor átírhatják a leveleiket. Ha valamit nem ismer fel, [nyiss egy hibajegyet](https://github.com/christophv32/ha-csomagfigyelo/issues) a levél szövegével, de **előtte töröld belőle a nevedet, a címedet, a csomagszámot és a kódokat**.
 
@@ -52,7 +64,7 @@ A Home Assistant nem a rendes jelszavaddal lép be, hanem egy külön, bármikor
 1. A Gmail keresőjében nyomd meg a jobb oldali szűrő ikont, és a **Feladó** mezőbe másold be ezt:
 
    ```text
-   gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com
+   gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com OR vinted.hu
    ```
 
 2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**.
@@ -82,7 +94,20 @@ A két jelölőnégyzet maradhat üresen.
 | iCloud | `imap.mail.me.com` | alkalmazásspecifikus jelszó |
 | Freemail, Citromail, saját domain | a szolgáltató súgójában | ahogy ott írják |
 
-Több postafiókod van? Add hozzá mindegyiket külön.
+#### Több postafiók
+
+Add hozzá mindegyiket külön az IMAP integrációval, majd a 4. lépésben jelöld be mindet. A csomagok egy közös listába kerülnek.
+
+#### Outlook, Hotmail, Live (Microsoft)
+
+A Microsoft megszüntette a jelszavas belépést, ezért ezeket a fiókokat az IMAP integráció közvetlenül **nem éri el**. A megoldás: továbbítsd onnan a futárok leveleit egy olyan fiókba, amelyet a Home Assistant figyel (például egy ingyenes Gmailbe).
+
+1. Outlook a böngészőben → **Beállítások → Levelezés → Szabályok → Új szabály hozzáadása**.
+2. Feltétel: a feladó címe tartalmazza, például `foxpost.hu`, `gls-hungary.com` és a többi futár a fenti listából.
+3. Művelet: **Átirányítás** a figyelt címre. A **Továbbítás** is működik, a csomagfigyelő megtalálja benne az eredeti feladót.
+4. Ha a figyelt Gmailben a 2. lépés szűrőjét használod: az átirányított leveleket magától felismeri. Továbbításnál vegyél fel még egy szűrőt, amelyben a **Feladó** a saját Outlook-címed, és ugyanazt a `Csomag` címkét adja.
+
+Kézzel is továbbíthatsz egy-egy futárlevelet, de még aznap tedd, mert a „ma érkezik” a továbbítás napját jelenti.
 
 ### 4. A Csomagfigyelő telepítése és hozzáadása
 
@@ -94,7 +119,7 @@ Több postafiókod van? Add hozzá mindegyiket külön.
 
 - **Figyelt postafiókok**: jelöld be, amelyikre a futárok írnak.
 - **Az IMAP beállítása helyettem**: hagyd bekapcsolva. Az IMAP integráció alapból csak a levelek első 2048 karakterét adja át, a futárok levelei pedig ennél jóval hosszabbak. Ez a kapcsoló megadja neki azt a sablont, amellyel a lényeg átjön.
-- **Nyitókódok megjelenítése**: alapból ki van kapcsolva. Falra szerelt tabletnél gondold meg, ki látja.
+- **Nyitókódok megjelenítése**: a nyitó- és feladókódok is látszanak. Alapból ki van kapcsolva. Falra szerelt tabletnél gondold meg, ki látja.
 
 HACS nélkül: másold a `custom_components/csomagfigyelo` mappát a `config/custom_components/` mappába, majd indítsd újra.
 
@@ -113,13 +138,30 @@ Irányítópult → szerkesztés → **Kártya hozzáadása → Magyar csomagfig
 ```yaml
 type: custom:csomagfigyelo-card
 title: Csomagjaim      # cím
+sent: true             # a feladott csomagok is látszanak alul
 design: szines         # szines | tema (a felületed színei)
 timeline: true         # idővonal a mai csomagokról
 hide_empty: false      # elrejtés, ha nincs csomag
 max: 10
 ```
 
-A térkép ikon a futár nyomkövető oldalát nyitja meg, a pipa leveszi a csomagot a listáról.
+A térkép ikon a futár nyomkövető oldalát nyitja meg, a pipa (a feladottaknál az X) leveszi a csomagot a listáról.
+
+### Egy kártya vagy kettő?
+
+- **Egy kártyán**: hagyd bekapcsolva „Az általam feladott csomagok is” kapcsolót. A rész csak akkor jelenik meg, ha van feladott csomagod.
+- **Két külön kártyán**: kapcsold ki, és add hozzá a **Magyar csomagfigyelő – feladott csomagok** kártyát is.
+- **Csak az érkezők**: kapcsold ki, és kész.
+
+<img src="images/feladott.png" alt="A feladott csomagok külön kártyája" width="420">
+
+```yaml
+type: custom:csomagfigyelo-feladott-card
+title: Feladott csomagjaim
+design: szines
+hide_empty: true
+max: 10
+```
 
 ## Értesítések
 
@@ -145,6 +187,25 @@ actions:
 mode: queued
 ```
 
+A **feladott** csomagokról külön esemény jön, `csomagfigyelo_feladott`, így az érkezőkre írt automatizmusaidat nem zavarja. Az `allapot` itt `feladando`, `feladva`, `uton`, `atvetelre_var` vagy `atvette`.
+
+```yaml
+alias: Átvették, amit küldtem
+triggers:
+  - trigger: event
+    event_type: csomagfigyelo_feladott
+conditions:
+  - "{{ trigger.event.data.allapot == 'atvette' }}"
+actions:
+  - action: notify.mobile_app_telefonod
+    data:
+      title: ✅ Átvették a csomagodat
+      message: >-
+        {% set c = trigger.event.data %}
+        {{ c.targy or c.cimzett or c.id }} ({{ c.futar }})
+mode: queued
+```
+
 Reggeli összefoglaló:
 
 ```yaml
@@ -167,9 +228,10 @@ actions:
 
 | Entitás | Tartalom |
 | --- | --- |
-| `sensor.csomagfigyelo_csomagok` | az összes élő csomag száma, a `csomagok` attribútumban a lista |
+| `sensor.csomagfigyelo_csomagok` | az összes érkező csomag száma, a `csomagok` attribútumban a lista |
 | `sensor.csomagfigyelo_ma_erkezo_csomagok` | a ma érkezők, az `osszefoglalo` attribútumban egy sorban |
 | `sensor.csomagfigyelo_atveheto_csomagok` | automatában vagy átvevőponton várók |
+| `sensor.csomagfigyelo_feladott_csomagok` | amit te adtál fel, és még nem vették át |
 | `binary_sensor.csomagfigyelo_ma_jon_csomag` | be, ha ma futárt vársz |
 
 Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`.
@@ -177,11 +239,14 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`.
 ## Adatvédelem
 
 - A leveleid feldolgozása **teljes egészében a saját Home Assistantedben** történik. Az integráció semmit nem küld ki, és nem kérdezi le a futárok oldalait.
-- A levelek szövegét nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A nevedet, a lakcímedet és a telefonszámodat nem.
+- A levelek szövegét nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem.
 - A csomaglista nem kerül be az előzmények adatbázisába.
 
 ## Tudnivalók
 
+- A feladott csomag útját csak addig látja, ameddig arról levelet kapsz. Pontosabb helyzetért nyisd meg a nyomkövető linket.
+- GLS-nél az átvételről csak utánvétes csomagnál (vagy Vinted-eladásnál) jön levél. A többit az X-szel vedd le, különben 3 hét után tűnik el.
+- A Vintedes leveleket a termék neve köti össze a feladókódos levéllel, ezért azokat az eladásokat követi, amelyek feladókódja már a telepítés után jött.
 - Ha egy futár nem ír levelet a kézbesítésről, a mai csomag **éjfélkor** lekerül a listáról. Másnapi új próbálkozásnál visszakerül.
 - Az IMAP integráció mindig a legfrissebb levelet adja tovább. Ha két futárlevél ugyanabban a másodpercben érkezik, az egyik kimaradhat.
 - A cégnevek a tulajdonosaik védjegyei. A projekt egyik futárcéghez sem kötődik.
