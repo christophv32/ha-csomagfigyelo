@@ -15,6 +15,7 @@ from homeassistant.core import Event, HomeAssistant, ServiceCall, ServiceRespons
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session, async_get_config_entry_implementation
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .application_credentials import tenant_context
@@ -148,6 +149,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Deleted by the user: the card goes with the last entry."""
+    """Deleted by the user: the card and the stored parcels go with the last entry."""
     if not any(e.entry_id != entry.entry_id for e in hass.config_entries.async_entries(DOMAIN)):
         await async_remove_card(hass, CARD_URL)
+        await Store(hass, 1, DOMAIN).async_remove()

@@ -343,6 +343,13 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`,
 - Az IMAP integráció ellenőrzésenként csak a legfrissebb levelet adja tovább. Ha egyszerre több futárlevél érkezik, vagy a Home Assistant éppen nem fut, a kimaradt leveleket a csomagfigyelő magától beolvassa a figyelt mappából: induláskor és minden új levél után, általában fél percen, legfeljebb néhány percen belül. A levelek olvasatlanok maradnak. Microsoft 365-nél nincs szükség erre.
 - A cégnevek a tulajdonosaik védjegyei. A projekt egyik futárcéghez sem kötődik.
 
+## Eltávolítás
+
+1. **Beállítások → Eszközök és szolgáltatások → Magyar csomagfigyelő → ⋮ → Törlés**. Ezzel a tárolt csomagok és nyitókódok is törlődnek.
+2. Az irányítópultokról vedd le a kártyákat.
+3. Az IMAP integráció beállításaiban ürítsd ki az egyéni eseménysablont, ha a csomagfigyelő töltötte ki. Ha mentés után visszaáll (régebbi Home Assistantben előfordul), töröld és vedd fel újra az IMAP-fiókot.
+4. Microsoft 365-nél töröld az alkalmazás hitelesítő adatait a Home Assistantben, és az alkalmazásregisztrációt az Entrában.
+
 ## Hibakeresés
 
 | Jelenség | Megoldás |
