@@ -234,7 +234,9 @@ class ParcelManager:
                 read += [(account.entry_id, mail) for mail in found]
             except Exception as err:
                 _LOGGER.debug("Old mails could not be read", exc_info=True)
-                raise HomeAssistantError(f"A(z) {account.title} postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva.") from err
+                raise HomeAssistantError(
+                    f"A(z) {account.title} postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva."
+                ) from err
         if self.mailbox is not None:
             try:
                 name = self.entry.data.get(CONF_ACCOUNT_NAME) or ""

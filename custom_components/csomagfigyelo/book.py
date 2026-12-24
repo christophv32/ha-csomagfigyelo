@@ -4,9 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from .parser import (
-    ATVEHETO, ATVETTE, BEJELENTVE, COURIERS, FELADANDO, FELADVA, KEZBESITVE, MA_ERKEZIK, SENT, UTON, VAR_RA,
-)
+from .parser import ATVEHETO, ATVETTE, BEJELENTVE, COURIERS, FELADANDO, FELADVA, KEZBESITVE, MA_ERKEZIK, SENT, UTON, VAR_RA
 
 RANK = {BEJELENTVE: 0, UTON: 1, MA_ERKEZIK: 2, ATVEHETO: 3, KEZBESITVE: 4}
 RANK_SENT = {FELADANDO: 0, FELADVA: 1, UTON: 2, VAR_RA: 3, ATVETTE: 4}

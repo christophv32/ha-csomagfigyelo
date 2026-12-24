@@ -45,7 +45,7 @@ async def async_add_card(hass: HomeAssistant, path: str, version: str) -> None:
                 for item in ours[1:]:
                     await resources.async_delete_item(item["id"])
                 return
-        except Exception:  # noqa: BLE001 - the integration has to work without its card, too
+        except Exception:  # the integration has to work without its card, too
             _LOGGER.warning("The card could not be added to the dashboard resources", exc_info=True)
     add_extra_js_url(hass, url)
 
@@ -56,5 +56,5 @@ async def async_remove_card(hass: HomeAssistant, path: str) -> None:
             if (resources := await _resources(hass)) is not None:
                 for item in [i for i in resources.async_items() if _path(i) == path]:
                     await resources.async_delete_item(item["id"])
-        except Exception:  # noqa: BLE001
+        except Exception:
             _LOGGER.warning("The card could not be removed from the dashboard resources", exc_info=True)
