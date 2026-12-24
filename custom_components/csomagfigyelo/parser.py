@@ -225,8 +225,11 @@ def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | Non
         )
         if late:
             hour, minute = (int(x) for x in late[2].split(":"))
-            eta = when.replace(hour=hour, minute=minute) + timedelta(minutes=int(late[1]))
-            update["ig"] = eta.strftime("%H:%M")
+            # counted from midnight, because "24:00" is not a time for datetime
+            midnight = when.replace(hour=0, minute=0, second=0, microsecond=0)
+            eta = midnight + timedelta(hours=hour, minutes=minute + int(late[1]))
+            if eta.date() == when.date():
+                update["ig"] = eta.strftime("%H:%M")
         return update
     if pid and "átvehető" in subject:
         return out | {

@@ -171,9 +171,12 @@ class ParcelManager:
         mailbox = self._name(account) if account else ""
         custom = data.get("custom")
         text = custom if isinstance(custom, str) and custom.strip() else data.get("text") or ""
-        sender, subject, when = data.get("sender") or "", data.get("subject") or "", _when(data.get("date"))
-        if self.async_process(sender, subject, text, when, mailbox=mailbox):
-            self.catch_up.async_seen(data["entry_id"], sender, subject, when)
+        try:
+            sender, subject, when = data.get("sender") or "", data.get("subject") or "", _when(data.get("date"))
+            if self.async_process(sender, subject, text, when, mailbox=mailbox):
+                self.catch_up.async_seen(data["entry_id"], sender, subject, when)
+        except Exception:  # one odd mail must not stop the start of the integration
+            _LOGGER.exception("Could not process a mail")
         # it was the latest one, there may be others before it
         self.catch_up.async_schedule(data["entry_id"])
 
@@ -190,7 +193,11 @@ class ParcelManager:
         """Mails that the IMAP integration did not pass on. One event for a parcel, about its latest state."""
         changed: dict[tuple[str, bool], tuple[dict[str, Any], datetime]] = {}
         for sender, subject, text, when in mails:
-            _, parcel = self._apply(sender, subject, text, when, self._name(account))
+            try:
+                _, parcel = self._apply(sender, subject, text, when, self._name(account))
+            except Exception:  # one odd mail must not hold up the rest
+                _LOGGER.exception("Could not process a mail")
+                continue
             if parcel is not None:
                 changed[parcel["id"], parcel.get("irany") == SENT] = parcel, when
         for parcel, when in changed.values():
@@ -227,9 +234,11 @@ class ParcelManager:
         accounts = [e for e in self.hass.config_entries.async_entries("imap") if e.entry_id in self._accounts]
         mails: list[tuple[Mail, str]] = []
         read: list[tuple[str, Mail]] = []
+        skipped = 0
         for account in accounts:
             try:
-                found = await async_fetch_old_mails(self.hass, account.data, days)
+                found, unreadable = await async_fetch_old_mails(self.hass, account.data, days)
+                skipped += unreadable
                 mails += [(mail, self._name(account)) for mail in found]
                 read += [(account.entry_id, mail) for mail in found]
             except Exception as err:
@@ -243,10 +252,16 @@ class ParcelManager:
                 _LOGGER.debug("Old mails could not be read", exc_info=True)
                 raise HomeAssistantError(f"A Microsoft 365-postafiókot nem sikerült beolvasni ({type(err).__name__}). Próbáld újra egy perc múlva.") from err
         mails.sort(key=lambda m: m[0][3])
-        count = sum(self.async_process(*mail, notify=False, mailbox=mailbox) for mail, mailbox in mails)
+        count = 0
+        for mail, mailbox in mails:
+            try:
+                count += self.async_process(*mail, notify=False, mailbox=mailbox)
+            except Exception:  # one odd mail must not hold up the rest
+                _LOGGER.exception("Could not process a mail")
+                skipped += 1
         for account_id, (sender, subject, _text, when) in read:
             self.catch_up.async_seen(account_id, sender, subject, when)
-        return {"levelek": count, "csomagok": len(self.items), "feladott": len(self.sent)}
+        return {"levelek": count, "csomagok": len(self.items), "feladott": len(self.sent), "kihagyott": skipped}
 
     @callback
     def _ask_about_forwarder(self, address: str) -> None:

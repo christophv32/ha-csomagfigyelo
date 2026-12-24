@@ -128,7 +128,7 @@ class CatchUp:
         first = max(datetime.fromisoformat(state["kezdet"]), datetime.fromisoformat(state["eddig"]) - MARGIN)
         # whole days, and the day of the server can be another one
         days = min((now - first).days + 2, MAX_DAYS)
-        mails = await async_fetch_old_mails(self.hass, imap.data, days, watched_only=True)
+        mails, _ = await async_fetch_old_mails(self.hass, imap.data, days, watched_only=True)
         missed = [
             mail for mail in mails
             if mail[3] >= first and _fingerprint(mail[0], mail[1], mail[3]) not in state["latott"]

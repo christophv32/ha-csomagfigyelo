@@ -448,7 +448,7 @@ async def test_old_mails(hass: HomeAssistant, aioclient_mock):
         message("c", "dpd_today", NOW - timedelta(minutes=30), folder="junkemail"),
     ], {"a": "gls_today"})
     result = await hass.services.async_call(DOMAIN, "regi_levelek", {"napok": 20}, blocking=True, return_response=True)
-    assert result == {"levelek": 1, "csomagok": 1, "feladott": 0}
+    assert result == {"levelek": 1, "csomagok": 1, "feladott": 0, "kihagyott": 0}
     assert requested(aioclient_mock) == ["a"] and events == []
     (query,) = [url.query["$filter"] for _, url, *_ in aioclient_mock.mock_calls if url.path.endswith("/messages")]
     assert query == "receivedDateTime ge 2026-12-26T07:00:00Z"

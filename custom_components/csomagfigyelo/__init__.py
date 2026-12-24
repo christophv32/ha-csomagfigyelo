@@ -73,7 +73,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         persistent_notification.async_create(
             hass,
             f"{result['levelek']} futárlevelet találtam az elmúlt {call.data['napok']} napból. "
-            f"Most {result['csomagok']} érkező és {result['feladott']} feladott csomag van a listán.",
+            f"Most {result['csomagok']} érkező és {result['feladott']} feladott csomag van a listán."
+            + (f" {result['kihagyott']} levelet hiba miatt kihagytam, a részletek a naplóban vannak." if result["kihagyott"] else ""),
             title="Csomagfigyelő: régi levelek",
             notification_id=f"{DOMAIN}_regi_levelek",
         )
