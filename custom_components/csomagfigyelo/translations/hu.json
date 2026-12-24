@@ -150,6 +150,10 @@
     "unknown_forwarder": {
       "title": "Továbbított futárlevél ismeretlen címről",
       "description": "**{address}** olyan levelet továbbított, amely szerint egy futár a feladója. Nem dolgoztam fel, mert ilyet bárki kitalálhat, például hamis utánvéttel.\n\nHa ez a te címed, vedd fel a csomagfigyelő beállításaiban a „Címek, ahonnan továbbítasz” közé. Ha nem, nincs teendőd."
+    },
+    "unreadable_mailbox": {
+      "title": "Egy napja nem olvasható a postafiók",
+      "description": "A csomagfigyelő legalább egy napja nem tudja beolvasni ezt a postafiókot: **{mailbox}**. Az új csomagok ezért kimaradhatnak a listáról.\n\nNézd meg az **Eszközök és szolgáltatások** oldalon, hogy a postafiók integrációja működik-e, és nem kér-e új bejelentkezést. A kimaradt leveleket a csomagfigyelő magától pótolja, amint újra eléri a postafiókot, és ez az üzenet is eltűnik."
     }
   },
   "services": {

@@ -150,6 +150,10 @@
     "unknown_forwarder": {
       "title": "A forwarded courier mail from an unknown address",
       "description": "**{address}** forwarded a mail that says it was sent by a courier. It has not been processed, because anybody can make up such a mail, for example with a false cash on delivery amount.\n\nIf it is your address, add it in the parcel tracker's settings to \"Addresses you forward from\". If it is not, you can ignore this."
+    },
+    "unreadable_mailbox": {
+      "title": "A mailbox has not been readable for a day",
+      "description": "The parcel tracker has not been able to read this mailbox for at least a day: **{mailbox}**. New parcels may be missing from the list.\n\nCheck on the **Devices & services** page whether the integration of the mailbox works, and whether it asks for a new sign-in. The missed mails are read automatically as soon as the mailbox is available again, and this message disappears, too."
     }
   },
   "services": {
