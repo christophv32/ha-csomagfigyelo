@@ -18,8 +18,13 @@ MAX_MAILS = 200
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()  # strftime would follow the locale
 
 
-async def async_fetch_old_mails(hass: HomeAssistant, account: Mapping[str, Any], days: int) -> list[tuple[str, str, str, datetime]]:
-    """Sender, subject, text and time of the courier mails, the oldest first. The mails stay unread."""
+async def async_fetch_old_mails(
+    hass: HomeAssistant, account: Mapping[str, Any], days: int, watched_only: bool = False
+) -> list[tuple[str, str, str, datetime]]:
+    """Sender, subject, text and time of the courier mails, the oldest first. The mails stay unread.
+
+    ``watched_only``: only the watched folder, and it is an error if that cannot be read.
+    """
     # Loaded when needed, and not an "after_dependency" on purpose: this integration has to start
     # before IMAP does, or it would miss the mail that IMAP passes on at startup.
     imap = await (await async_get_integration(hass, "imap")).async_get_platform("coordinator")
@@ -34,14 +39,21 @@ async def async_fetch_old_mails(hass: HomeAssistant, account: Mapping[str, Any],
     client = await imap.connect_to_server(account)
     try:
         # the older mails may not have the label of the watched folder
-        for folder in dict.fromkeys((account.get("folder") or "INBOX", "INBOX")):
+        watched = account.get("folder") or "INBOX"
+        for folder in (watched,) if watched_only else dict.fromkeys((watched, "INBOX")):
             if (await client.select(folder)).result != "OK":
+                if watched_only:
+                    raise ConnectionError(f"{folder} cannot be opened")
                 continue
             numbers: set[int] = set()
+            answered = False
             for one in wanted:
                 result, lines = await client.search(f"{criteria} {one}", charset=None)
+                answered = answered or result == "OK"
                 if result == "OK" and len(lines) > 1:
                     numbers.update(int(n) for n in lines[0].split() if n.isdigit())
+            if watched_only and not answered:
+                raise ConnectionError(f"{folder} cannot be searched")
             for number in sorted(numbers)[-MAX_MAILS:]:
                 response = await client.fetch(str(number), "BODY.PEEK[]")
                 if response.result != "OK" or len(response.lines) < 2:
