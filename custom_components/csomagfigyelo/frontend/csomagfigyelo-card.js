@@ -47,6 +47,9 @@ class CsomagfigyeloCard extends HTMLElement {
   connectedCallback() { this._timer = setInterval(() => { this._key = ""; if (this._hass) this.hass = this._hass; }, 60000); }
   disconnectedCallback() { clearInterval(this._timer); }
 
+  // the dashboard editor: an empty card has to stay visible there
+  set preview(value) { this._preview = value; this._key = ""; if (this._hass) this.hass = this._hass; }
+
   set hass(hass) {
     this._hass = hass;
     const find = (k) => hass.states[Object.values(hass.entities || {})
@@ -101,7 +104,12 @@ class CsomagfigyeloCard extends HTMLElement {
 
   _draw(all, cls, head, sub, road, list) {
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
-    this.style.display = this._config.hide_empty && !all.length ? "none" : "";
+    const hide = Boolean(this._config.hide_empty && !all.length && !this._preview);
+    if (hide !== this.hidden) {
+      this.hidden = hide;
+      this.style.display = hide ? "none" : "";
+      this.dispatchEvent(new CustomEvent("card-visibility-changed", { bubbles: true, composed: true, detail: { value: !hide } }));
+    }
     root.innerHTML = `<style>${CSS}</style><ha-card class="${esc(this._config.design)} ${cls}">
       <div class="hero"><div class="sky"></div>
         <div class="txt"><div class="t">${esc(this._config.title)}</div><div class="h">${head}</div>
@@ -142,7 +150,7 @@ class CsomagfigyeloCard extends HTMLElement {
       ${i.kod ? `<button class="code"><ha-icon icon="mdi:lock-outline"></ha-icon><span class="hid">Nyitókód mutatása</span><span class="val">${esc(i.kod)}</span></button>` : ""}</div>
       <div class="end"><div class="when">${right}</div><div class="act">
       ${i.kovetes ? `<a href="${esc(i.kovetes)}" target="_blank" rel="noreferrer" title="Nyomkövetés"><ha-icon icon="mdi:map-search-outline"></ha-icon></a>` : ""}
-      ${done || step < 3 ? "" : `<button data-done="${esc(i.id)}" title="Átvettem"><ha-icon icon="mdi:check"></ha-icon></button>`}</div></div></div>`;
+      ${done ? "" : `<button data-done="${esc(i.id)}" title="${step < 3 ? "Levétel a listáról" : "Átvettem"}"><ha-icon icon="mdi:${step < 3 ? "close" : "check"}"></ha-icon></button>`}</div></div></div>`;
   }
 
   _rowSent(i) {

@@ -36,7 +36,7 @@ class ParcelBook:
         self.parcels = parcels or {}
         for key, parcel in self.parcels.items():
             if parcel.get("rejtve"):  # 0.2.0 kept every detail of these
-                self.parcels[key] = _taken_off(parcel, parcel["frissitve"])
+                self.parcels[key] = _taken_off(parcel, parcel["frissitve"], parcel.get("levetelkor", ""))
 
     def apply(self, update: dict[str, Any], when: datetime) -> dict[str, Any] | None:
         """Merge an update. Returns the parcel if its state or time changed."""
@@ -58,7 +58,10 @@ class ParcelBook:
             self.parcels[other] = _taken_off(known, max(stamp, known.get("frissitve", "")))
         parcel = self.parcels.get(key)
         if parcel and parcel.get("rejtve"):
-            if not guessed or stamp <= parcel["frissitve"]:
+            # taken off before it arrived: more important news bring it back
+            early = parcel.get("levetelkor")
+            back = early and update["allapot"] not in DONE and rank[update["allapot"]] > rank[early]
+            if stamp <= parcel["frissitve"] or not (guessed or back):
                 return None  # the user has taken it off the list
             parcel = None  # a made-up id can come up again: this is the next parcel
         known_before = parcel is not None
@@ -129,7 +132,9 @@ class ParcelBook:
         key = pid if pid in self.parcels else f"{SENT}-{pid}"
         if key not in self.parcels:
             return False
-        self.parcels[key] = _taken_off(self.parcels[key], now.isoformat())
+        parcel = self.parcels[key]
+        early = parcel["allapot"] if parcel["allapot"] in (BEJELENTVE, UTON) and parcel.get("irany") != SENT else ""
+        self.parcels[key] = _taken_off(parcel, now.isoformat(), early or parcel.get("levetelkor", ""))
         return True
 
     def advance(self, now: datetime) -> None:
@@ -232,8 +237,8 @@ def _may_be_of(parcel: dict[str, Any], mailbox: str) -> bool:
     return not known or not mailbox or mailbox in known
 
 
-def _taken_off(parcel: dict[str, Any], stamp: str) -> dict[str, Any]:
-    """Only what is needed to recognise its mails."""
+def _taken_off(parcel: dict[str, Any], stamp: str, early: str = "") -> dict[str, Any]:
+    """Only what is needed to recognise its mails. ``early``: its state, if it had not arrived yet."""
     sent = parcel.get("irany") == SENT
     return {
         "id": parcel["id"],
@@ -241,7 +246,7 @@ def _taken_off(parcel: dict[str, Any], stamp: str) -> dict[str, Any]:
         "allapot": ATVETTE if sent else KEZBESITVE,
         "rejtve": True,
         "frissitve": stamp,
-    } | ({"irany": SENT} if sent else {})
+    } | ({"irany": SENT} if sent else {}) | ({"levetelkor": early} if early else {})
 
 
 def _track(parcel: dict[str, Any]) -> str:
