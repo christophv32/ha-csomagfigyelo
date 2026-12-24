@@ -1,6 +1,5 @@
 """Config flow, mails through the IMAP event, actions."""
 from datetime import datetime
-from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
