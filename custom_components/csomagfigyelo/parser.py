@@ -213,9 +213,11 @@ def _gls(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
 
 
 def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
-    pid = _first(r"(?<!\d)(\d{20,26})(?!\d)", text)
+    pid = _first((r"(?<!\d)(\d{20,26})(?!\d)", r"Ref\. nr\.: ((?=\w*\d)[A-Z0-9]{6,30})\b"), text)
     out = {"id": pid, "felado": _first((r"a\(z\) (.{2,40}?) partnerünk", r"\d\), (.{2,40}?) partnerünk",
-                                        r"!\s*(.{2,40}?) által \d{15}"), text)}
+                                        r"!\s*(.{2,40}?) által \d{15}", r"\) számú (.{2,40}?) csomagja átvételre"), text)}
+    place = _place(_first((r"(?:átvételi pont|kézbesítési) adat\w*: Név: (.{3,80}?) Cím:",
+                           r"átvevőhelyen: (.{3,80}?) Az átvételhez"), text))
     if "Késik" in subject:
         update = out | {"allapot": MA_ERKEZIK, "kesik": True}
         late = re.search(
@@ -226,13 +228,23 @@ def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | Non
             eta = when.replace(hour=hour, minute=minute) + timedelta(minutes=int(late[1]))
             update["ig"] = eta.strftime("%H:%M")
         return update
-    if "kézbesítés ma" in subject:
-        return out | {"allapot": MA_ERKEZIK}
-    if "kézbesítve" in subject and not _FAILED.search(subject):
+    if pid and "átvehető" in subject:
+        return out | {
+            "allapot": ATVEHETO,
+            "hely": place,
+            "cim": _first(rf"Nyitvatartás: {re.escape(place)} (.{{3,80}}?) Hétfő:", text) if place else "",
+            "kod": _first(r"nyitókód: ((?=\w*\d)[A-Z0-9]{4,12})\b", text),
+            "hatarido": _deadline(text, "legkésőbb az alábbi időpontig veheti át"),
+        }
+    if _FAILED.search(subject):
+        return out | {"allapot": UTON, "nap": _day(text, "kézbesítését a"), "hely": place}
+    if "kézbesítés ma" in subject or "ma érkezik" in subject:
+        return out | {"allapot": MA_ERKEZIK, "hely": place}
+    if "kézbesítve" in subject:
         return out | {"allapot": KEZBESITVE}
-    if "feldolgozása megkezdődött" in subject:
-        return out | {"allapot": UTON, "nap": _day(text, "várhatóan")}
-    return None
+    if re.search(r"feldolgozás\w* megkezd", f"{subject} {text[:300]}"):
+        return out | {"allapot": UTON, "nap": _day(text, "várhatóan"), "hely": place}
+    return _generic(subject, text, when, out) if pid else None
 
 
 def _foxpost(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
