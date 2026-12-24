@@ -330,7 +330,7 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`,
 ## Adatvédelem
 
 - A leveleid feldolgozása **teljes egészében a saját Home Assistantedben** történik. Az integráció semmit nem küld ki, és nem kérdezi le a futárok oldalait. Microsoft 365-nél közvetlenül a Microsofttól kéri le a leveleidet, köztes szolgáltatás nélkül.
-- A levelek szövegét nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A kipipált csomagnak csak a számát és a futárját őrzi meg további 21 napig, hogy egy újraolvasott levél ne hozza vissza. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem.
+- A levelek szövegét nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A kipipált csomagnak csak a számát és a futárját őrzi meg további 21 napig, hogy egy újraolvasott levél ne hozza vissza. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem. A már feldolgozott levelekről nagyjából fél napig egy ujjlenyomatot és az idejüket jegyzi meg, hogy egyiket se dolgozza fel kétszer.
 - A csomaglista nem kerül be az előzmények adatbázisába.
 
 ## Tudnivalók
@@ -340,7 +340,7 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`,
 - GLS-nél az átvételről csak utánvétes csomagnál (vagy Vinted-eladásnál) jön levél. A többit az X-szel vedd le, különben 3 hét után tűnik el.
 - A Vintedes leveleket a termék neve köti össze a feladókódos levéllel, ezért azokat az eladásokat követi, amelyek feladókódja már a telepítés után jött.
 - Ha egy futár nem ír levelet a kézbesítésről, a mai csomag **éjfélkor** lekerül a listáról. Másnapi új próbálkozásnál visszakerül.
-- Az IMAP integráció mindig a legfrissebb levelet adja tovább. Ha két futárlevél ugyanabban a másodpercben érkezik, az egyik kimaradhat. Microsoft 365-nél ez nem fordul elő.
+- Az IMAP integráció ellenőrzésenként csak a legfrissebb levelet adja tovább. Ha egyszerre több futárlevél érkezik, vagy a Home Assistant éppen nem fut, a kimaradt leveleket a csomagfigyelő magától beolvassa a figyelt mappából: induláskor és minden új levél után, általában fél percen, legfeljebb néhány percen belül. A levelek olvasatlanok maradnak. Microsoft 365-nél nincs szükség erre.
 - A cégnevek a tulajdonosaik védjegyei. A projekt egyik futárcéghez sem kötődik.
 
 ## Hibakeresés
