@@ -152,7 +152,7 @@ Jó tudni:
 - **Csak olvasni tud.** Nem küld, nem töröl és nem jelöl olvasottnak semmit.
 - Két percenként nézi meg az új leveleket, bármelyik mappában, az olvasottakat is. A **Levélszemét** és az elküldött levelek kimaradnak.
 - Minden új levélnek csak a feladóját, a tárgyát és az idejét kéri le. A **szövegét csak akkor**, ha futártól jött, vagy te magad továbbítottad.
-- Az első alkalommal az elmúlt 14 nap leveleit is feldolgozza. Ha olyan csomag is megjelenik, amelyet már átvettél, a pipával leveheted.
+- Az első alkalommal az elmúlt 14 nap leveleit is feldolgozza. Ha olyan csomag is megjelenik, amelyet már átvettél, a pipával vagy az X-szel leveheted.
 - Már IMAP-pal használod? A csomagfigyelő hárompontos menüjében az **Újrakonfigurálás** hozzáadja a Microsoft 365-öt is, a kettő együtt is működik.
 
 ### Outlook.com, Hotmail, Live (személyes fiók)
@@ -217,7 +217,7 @@ max: 10
 #   - en@pelda.hu
 ```
 
-A térkép ikon a futár nyomkövető oldalát nyitja meg, a pipa (a feladottaknál az X) leveszi a csomagot a listáról.
+A térkép ikon a futár nyomkövető oldalát nyitja meg, a pipa vagy az X leveszi a csomagot a listáról. Ha egy még úton lévő csomagot vettél le, és később fontosabb levél jön róla (ma érkezik vagy átvehető), visszakerül.
 
 ### Egy kártya vagy kettő?
 
