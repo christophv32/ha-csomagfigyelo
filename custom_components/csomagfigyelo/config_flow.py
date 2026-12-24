@@ -288,7 +288,7 @@ class ParcelOptionsFlow(OptionsFlow):
             step_id="init",
             data_schema=_schema(self.hass, shown).extend(
                 {
-                    vol.Optional(CONF_FORWARDERS, default=shown.get(CONF_FORWARDERS, [])): selector.TextSelector(
+                    vol.Optional(CONF_FORWARDERS, description={"suggested_value": shown.get(CONF_FORWARDERS, [])}): selector.TextSelector(
                         selector.TextSelectorConfig(multiple=True)
                     )
                 }
