@@ -261,6 +261,21 @@ def test_express_one_parcel_locker():
     assert seen == [("uton", TODAY), ("uton", "2027-01-16"), ("ma_erkezik", TODAY), ("atveheto", TODAY)]
 
 
+def test_failed_delivery_moves_the_parcel_to_the_new_day():
+    book = ParcelBook()
+    for hours, name in ((0, "eo_box_depot"), (1, "eo_box_today"), (8, "eo_box_failed")):
+        book.apply(parse(name), NOW + timedelta(hours=hours))
+    (item,) = book.items(NOW + timedelta(hours=8))
+    assert (item["allapot"], item["nap"], item["idoablak"]) == ("uton", "2027-01-16", "")
+    # a mail from before the failure that is read late does not bring the old day back
+    book.apply(parse("eo_box_today"), NOW + timedelta(hours=1))
+    (item,) = book.items(NOW + timedelta(hours=24))
+    assert (item["allapot"], item["nap"], item["idoablak"]) == ("uton", "2027-01-16", "")
+    book.apply(parse("eo_box_today", NOW + timedelta(days=1)), NOW + timedelta(days=1))
+    (item,) = book.items(NOW + timedelta(days=1))
+    assert (item["allapot"], item["nap"], item["idoablak"]) == ("ma_erkezik", "2027-01-16", "15:23–17:23")
+
+
 def test_express_one_reference_number_is_enough():
     sender, subject, text = MAILS["eo_box_today"]
     assert parse_mail(sender, subject, text.replace("158000000000000000000002", ""), NOW)["id"] == "A000B1CDE2"
