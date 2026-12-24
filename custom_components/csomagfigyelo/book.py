@@ -65,7 +65,11 @@ class ParcelBook:
         known_before = parcel is not None
         if parcel is None:
             if update["allapot"] in DONE:
-                return None  # never seen on its way, nothing to tell
+                # Never seen on its way, nothing to tell. But its earlier mails may still come, if these were
+                # missed, and they must not put it on the list.
+                if not guessed and key not in self.parcels:
+                    self.parcels[key] = _taken_off({"id": pid, "futar_kod": courier} | ({"irany": SENT} if sent else {}), stamp)
+                return None
             parcel = self.parcels[key] = {"id": pid, "allapot": "", "elso": stamp}
         if mailbox and mailbox not in (mailboxes := parcel.setdefault("postafiokok", [])):
             mailboxes.append(mailbox)  # whose parcel it is; also learned from a mail that has no news
@@ -101,6 +105,12 @@ class ParcelBook:
         parcel["frissitve"] = stamp
         changed = {k: parcel.get(k) for k in before} != before
         return parcel if changed else None
+
+    def can_place(self, update: dict[str, Any], mailbox: str = "") -> bool:
+        """Whether it is known which parcel the mail is about."""
+        if update.get("id"):
+            return True
+        return bool(self._guess_sent(update, mailbox) if update.get("irany") == SENT else self._guess(update, mailbox))
 
     def _guess(self, update: dict[str, Any], mailbox: str = "") -> str:
         """Some mails have no number: use the only waiting parcel of the courier."""

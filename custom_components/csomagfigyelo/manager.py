@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from functools import partial
 import logging
 from typing import Any
 
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_change
@@ -15,7 +16,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .book import ParcelBook
-from .catch_up import CatchUp, Mail
+from .catch_up import TELL_AFTER, CatchUp, Mail, fingerprint
 from .const import (
     CONF_ACCOUNT,
     CONF_ACCOUNT_NAME,
@@ -28,11 +29,15 @@ from .const import (
     EVENT_SENT,
     ISSUE_MISSING_IMAP,
     ISSUE_UNKNOWN_FORWARDER,
+    ISSUE_UNREADABLE,
 )
 from .old_mails import async_fetch_old_mails
-from .parser import MA_ERKEZIK, SENT, address_of, names_a_courier, parse_mail
+from .parser import MA_ERKEZIK, SENT, address_of, names_a_courier, parse_mail, unrecognised_courier
 
 _LOGGER = logging.getLogger(__name__)
+
+KEEP_UNRECOGNISED = timedelta(days=30)  # as far as the old mails can be read
+MAX_UNRECOGNISED = 50  # for each courier
 
 
 class ParcelManager:
@@ -52,6 +57,9 @@ class ParcelManager:
         self._closed = False
         self.mailbox: Any = None  # the Microsoft 365 mailbox, if there is one
         self.catch_up: CatchUp | None = None
+        # by courier and fingerprint: the time and the outlined subject of the mails that could not be understood
+        self.unrecognised: dict[str, dict[str, dict[str, str]]] = {}
+        self._m365_error_since: datetime | None = None
         self.book = ParcelBook()
         self.items: list[dict[str, Any]] = []
         self.sent: list[dict[str, Any]] = []
@@ -65,8 +73,9 @@ class ParcelManager:
         self.m365_state = state if state.get("account") == account else {"account": account}
         self._saved_since = self.m365_state.get("since")
         self.catch_up = CatchUp(
-            self.hass, self.entry, self._accounts, data.get("imap") or {}, self._process_missed, self._save
+            self.hass, self.entry, self._accounts, data.get("imap") or {}, self._process_missed, self._save, self._tell_unreadable
         )
+        self.unrecognised = data.get("ismeretlen") or {}
         self._save()
         self._refresh()
         self.entry.async_on_unload(self.hass.bus.async_listen(EVENT_IMAP, self.async_handle_mail))
@@ -77,6 +86,8 @@ class ParcelManager:
         )
         self.entry.async_on_unload(lambda: ir.async_delete_issue(self.hass, DOMAIN, ISSUE_MISSING_IMAP))
         self.entry.async_on_unload(lambda: ir.async_delete_issue(self.hass, DOMAIN, ISSUE_UNKNOWN_FORWARDER))
+        for account in [*self._accounts, "m365"]:
+            self.entry.async_on_unload(partial(self._tell_unreadable, account, False))
         self._check_accounts()
         self.catch_up.async_start()
 
@@ -126,6 +137,40 @@ class ParcelManager:
     @callback
     def _tick(self, _now: datetime) -> None:
         self._refresh()
+        self._check_m365()
+
+    @callback
+    def _check_m365(self) -> None:
+        """Every hour: whether Microsoft 365 can be read. An expired sign-in has a message of its own."""
+        if self.mailbox is None:
+            return
+        if self.mailbox.last_update_success or isinstance(self.mailbox.last_exception, ConfigEntryAuthFailed):
+            self._m365_error_since = None
+            self._tell_unreadable("m365", False)
+            return
+        now = dt_util.utcnow()
+        self._m365_error_since = self._m365_error_since or now
+        if now - self._m365_error_since >= TELL_AFTER:
+            self._tell_unreadable("m365", True)
+
+    @callback
+    def _tell_unreadable(self, account: str, wrong: bool) -> None:
+        """Nobody would notice otherwise that the mails of a mailbox do not come."""
+        issue = f"{ISSUE_UNREADABLE}_{account}"
+        if not wrong:
+            ir.async_delete_issue(self.hass, DOMAIN, issue)
+            return
+        entry = self.hass.config_entries.async_get_entry(account)
+        name = self._name(entry) if entry else self.entry.data.get(CONF_ACCOUNT_NAME) or "Microsoft 365"
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_UNREADABLE,
+            translation_placeholders={"mailbox": name},
+        )
 
     @callback
     def _refresh(self) -> None:
@@ -148,6 +193,7 @@ class ParcelManager:
             "parcels": self.book.parcels,
             "m365": self.m365_state,
             "imap": self.catch_up.state if self.catch_up else {},
+            "ismeretlen": self.unrecognised,
         }
 
     @callback
@@ -173,7 +219,11 @@ class ParcelManager:
         text = custom if isinstance(custom, str) and custom.strip() else data.get("text") or ""
         try:
             sender, subject, when = data.get("sender") or "", data.get("subject") or "", _when(data.get("date"))
-            if self.async_process(sender, subject, text, when, mailbox=mailbox):
+            # Without a number, and with no parcel that it could be about: that one may be among the missed
+            # mails, so this is read again together with them, in the right order.
+            update = parse_mail(sender, subject, text, when, self.forwarders())
+            placed = update is None or self.book.can_place(update, mailbox)
+            if self.async_process(sender, subject, text, when, mailbox=mailbox) and placed:
                 self.catch_up.async_seen(data["entry_id"], sender, subject, when)
         except Exception:  # one odd mail must not stop the start of the integration
             _LOGGER.exception("Could not process a mail")
@@ -211,12 +261,31 @@ class ParcelManager:
         if update is None:
             if address_of(sender) not in trusted and names_a_courier(sender, subject, text):
                 self._ask_about_forwarder(address_of(sender))
+            else:
+                self._note_unrecognised(sender, subject, text, when)
             return False, None
         _LOGGER.debug("Parcel mail from %s: %s", update["futar_kod"], update["allapot"])
         parcel = self.book.apply(update | {"postafiok": mailbox}, when)
         self._save()
         self._refresh()
         return True, parcel
+
+    @callback
+    def _note_unrecognised(self, sender: str, subject: str, text: str, when: datetime) -> None:
+        """A courier may have a new kind of mail. The diagnostics show these, so that it can be reported."""
+        courier, subject_outline = unrecognised_courier(sender, subject, text, self.forwarders())
+        now = dt_util.now()
+        if not courier or now - when > KEEP_UNRECOGNISED:
+            return
+        mails = self.unrecognised.setdefault(courier, {})
+        if (key := fingerprint(sender, subject, when)) in mails:
+            return  # read again
+        _LOGGER.info("A mail from %s could not be recognised: %s", courier, subject_outline)
+        mails[key] = {"ido": dt_util.as_utc(when).isoformat(), "targy": subject_outline}
+        oldest = dt_util.as_utc(now - KEEP_UNRECOGNISED).isoformat()
+        latest = sorted((m["ido"], k) for k, m in mails.items() if m["ido"] >= oldest)[-MAX_UNRECOGNISED:]
+        self.unrecognised[courier] = {k: mails[k] for _, k in latest}
+        self._save()
 
     @callback
     def _announce(self, parcel: dict[str, Any], when: datetime) -> None:

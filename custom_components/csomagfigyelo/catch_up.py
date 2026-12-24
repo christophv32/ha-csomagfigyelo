@@ -26,11 +26,12 @@ PAUSE = timedelta(minutes=5)  # between two connections to the same mailbox
 MAX_PAUSE = timedelta(hours=1)  # after repeated errors
 MARGIN = timedelta(hours=12)  # a mail can arrive long after the time that is written in it
 MAX_DAYS = 30
+TELL_AFTER = timedelta(days=1)  # until then it could be a passing error
 
 Mail = tuple[str, str, str, datetime]
 
 
-def _fingerprint(sender: str, subject: str, when: datetime) -> str:
+def fingerprint(sender: str, subject: str, when: datetime) -> str:
     """The event of the IMAP integration has no message id."""
     return sha256(f"{int(when.timestamp())}|{sender}|{subject}".encode()).hexdigest()[:16]
 
@@ -39,7 +40,7 @@ class CatchUp:
     """``state`` is plain JSON data by IMAP entry, stored together with the parcels.
 
     ``kezdet``: the first start, nothing older is read; ``eddig``: the last successful reading;
-    ``latott``: the time of the mails already processed, by fingerprint.
+    ``latott``: the time of the mails already processed, by fingerprint; ``hiba``: since when it cannot be read.
     """
 
     def __init__(
@@ -50,11 +51,13 @@ class CatchUp:
         state: dict[str, dict[str, Any]],
         process: Callable[[list[Mail], ConfigEntry], None],
         save: Callable[[], None],
+        tell: Callable[[str, bool], None],
     ) -> None:
         self.hass = hass
         self._entry = entry
         self._process = process
         self._save = save
+        self._tell = tell
         now = dt_util.utcnow().isoformat()
         self.state = {a: state.get(a) or {"kezdet": now, "eddig": now, "latott": {}} for a in accounts}
         self._timers: dict[str, CALLBACK_TYPE] = {}
@@ -78,7 +81,7 @@ class CatchUp:
     def async_seen(self, account: str, sender: str, subject: str, when: datetime) -> None:
         """This mail has been processed."""
         if account in self.state:
-            self.state[account]["latott"][_fingerprint(sender, subject, when)] = dt_util.as_utc(when).isoformat()
+            self.state[account]["latott"][fingerprint(sender, subject, when)] = dt_util.as_utc(when).isoformat()
 
     @callback
     def async_schedule(self, account: str) -> None:
@@ -106,10 +109,19 @@ class CatchUp:
         try:
             await self._async_read(account)
             self._errors.pop(account, None)
+            if self.state[account].pop("hiba", None):
+                self._save()
+            self._tell(account, False)
         except Exception:  # no connection, for example; the time stays, so nothing is lost
             _LOGGER.debug("The missed mails could not be read, trying again later", exc_info=True)
             self._errors[account] = self._errors.get(account, 0) + 1
             again = True
+            if "hiba" not in self.state[account]:
+                self.state[account]["hiba"] = dt_util.utcnow().isoformat()
+                self._save()
+            # not at once after a start, when IMAP may only need some more time
+            elif self._errors[account] > 2 and dt_util.utcnow() - datetime.fromisoformat(self.state[account]["hiba"]) >= TELL_AFTER:
+                self._tell(account, True)
         finally:
             self._last[account] = dt_util.utcnow()
             self._running.discard(account)
@@ -119,8 +131,8 @@ class CatchUp:
 
     async def _async_read(self, account: str) -> None:
         imap = self.hass.config_entries.async_get_entry(account)
-        if imap is None:
-            return  # deleted, there is a repair issue about it
+        if imap is None or imap.disabled_by:
+            return  # there is a repair issue about a deleted one, and the other is the user's choice
         if imap.state is not ConfigEntryState.LOADED:
             raise ConnectionError("the IMAP integration is not connected")
         state = self.state[account]
@@ -131,7 +143,7 @@ class CatchUp:
         mails, _ = await async_fetch_old_mails(self.hass, imap.data, days, watched_only=True)
         missed = [
             mail for mail in mails
-            if mail[3] >= first and _fingerprint(mail[0], mail[1], mail[3]) not in state["latott"]
+            if mail[3] >= first and fingerprint(mail[0], mail[1], mail[3]) not in state["latott"]
         ]
         self._process(missed, imap)
         for sender, subject, _text, when in missed:

@@ -32,6 +32,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "last_error": type(mailbox.last_exception).__name__ if mailbox.last_exception else None,
             "read_until": manager.m365_state.get("since"),
         },
+        # the usual words of the subject only, see parser.outline
+        "unrecognised_mails": {
+            courier: [{"time": mail["ido"], "subject": mail["targy"]} for mail in mails.values()]
+            for courier, mails in manager.unrecognised.items()
+        },
         "parcels": [
             {field: parcel.get(field) for field in _PARCEL_FIELDS} | {"fields": sorted(parcel)}
             for parcel in manager.book.parcels.values()
@@ -46,5 +51,6 @@ def _imap(account: ConfigEntry | None, catch_up: dict[str, Any]) -> dict[str, An
         "state": account.state.value,
         "template": _TEMPLATES.get(account.data.get(IMAP_TEMPLATE_KEY), "custom"),
         "read_until": catch_up.get("eddig"),
+        "error_since": catch_up.get("hiba"),
         "seen_mails": len(catch_up.get("latott") or {}),
     }

@@ -84,6 +84,14 @@ _SENT = re.compile(
     r"|(?:általad|\bön által) feladott|feladott csomagod(?:at)?\b.{0,60} átvette",
     re.I,
 )
+# the words that can stay in a bug report (see outline); no names, so "futár" and "posta" only as they are
+_USUAL_WORD = re.compile(
+    r"(?:csomag|küldemény|kézbes|kiszáll|szállít|érkez|megérkez|átve|átad|feladás|felad(?:ott|va)|automat|csomagpont|csomagautomat"
+    r"|rendelés|sikertelen|sikeres|értesít|visszaigazol|késés|késik|késni|visszaküld|raktár|depó|nyitókód|átirányít|elindul|elindít)\w*"
+    r"|a|az|és|is|nem|ma|holnap|mai|holnapi|úton|van|volt|lesz|vár|várja|önre|rád|ön|már|még|új|most|hamarosan|futár|futárnál|futárunk"
+    r"|your|parcel|package|shipment|delivery|delivered|deliver|is|the|on|its|way|out|for|today|tomorrow|ready|pickup|order|has|been|not|failed",
+    re.I,
+)
 _ADDRESS = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
 _LINK_DATA = re.compile(r"parcel_id=\d+|shippingRole=\w+")
 _FORWARDED = re.compile(r"^\s*(?:(?:fwd?|fw|továbbítva|továbbítás|továbbítom|tov|vs|tr|wg)\s*:\s*)+", re.I)
@@ -129,6 +137,28 @@ def names_a_courier(sender: str, subject: str, text: str) -> bool:
 def may_be_parcel_mail(sender: str, subject: str, forwarders: Collection[str] = ()) -> bool:
     """Whether the text of the mail is worth reading."""
     return bool(courier_of(sender) or (address_of(sender) in forwarders and _FORWARDED.match(subject or "")))
+
+
+def unrecognised_courier(sender: str, subject: str, text: str, forwarders: Collection[str] = ()) -> tuple[str, str]:
+    """For a mail that parse_mail made nothing of: whose it was, and its outlined subject. Empty if it is no loss."""
+    if address_of(sender) in forwarders:
+        sender, subject, text = unwrap(sender, subject, text)
+    courier = courier_of(sender) or ""
+    subject, text = clean_text(subject), clean_text(text or "")
+    if not courier or _IGNORE.search(subject) or _IGNORE.search(text[:200]):
+        return "", ""
+    if courier == "allegro" and address_of(sender).partition("@")[0] != "ertesitesek":
+        return "", ""
+    if courier in _SHOPS and not re.search(r"csomag|kézbes|kiszáll|futár|átve[hv]", subject, re.I):
+        return "", ""  # shops send a lot of news
+    return courier, outline(subject)
+
+
+def outline(subject: str) -> str:
+    """The subject without anything personal: only the usual words of the couriers stay in it."""
+    words = (word if _USUAL_WORD.fullmatch(word) else "#" if any(c.isdigit() for c in word) else "…"
+             for word in re.findall(r"\w+", subject))
+    return re.sub(r"…(?: …)+", "…", " ".join(words))[:120]
 
 
 def html_to_text(raw: str) -> str:

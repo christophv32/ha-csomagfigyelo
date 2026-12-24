@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "csomagfigyelo"
-VERSION = "0.6.3"
+VERSION = "0.7.0"
 
 CONF_IMAP_ENTRIES = "imap_entries"
 CONF_SETUP_IMAP = "setup_imap"
@@ -26,6 +26,7 @@ SERVICE_OLD_MAILS = "regi_levelek"
 
 ISSUE_MISSING_IMAP = "missing_imap"
 ISSUE_UNKNOWN_FORWARDER = "unknown_forwarder"
+ISSUE_UNREADABLE = "unreadable_mailbox"
 
 # The IMAP integration passes on only the first 2048 characters of a mail, and most
 # couriers send large HTML mails. This template (evaluated on the full text) cuts out
