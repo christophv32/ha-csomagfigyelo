@@ -564,3 +564,23 @@ async def test_diagnostics(hass: HomeAssistant, aioclient_mock):
     assert [p["allapot"] for p in result["parcels"]] == ["ma_erkezik"]
     text = json.dumps(result)
     assert not [v for v in ("hozzaferes", "frissito", TENANT, "berlo", "maria", "1234567890") if v in text]
+
+
+async def test_unreadable_for_a_day(hass: HomeAssistant, aioclient_mock, freezer):
+    def issues():
+        return [i for (domain, i) in ir.async_get(hass).issues if domain == DOMAIN]
+
+    serve(aioclient_mock, [], {})
+    entry = linked(hass)
+    await start(hass, entry)
+    manager = entry.runtime_data
+    manager.mailbox.last_update_success = False
+    for _ in range(24):
+        manager._check_m365()
+        freezer.tick(3600)
+    assert issues() == []
+    manager._check_m365()
+    assert issues() == ["unreadable_mailbox_m365"]
+    manager.mailbox.last_update_success = True
+    manager._check_m365()
+    assert issues() == []

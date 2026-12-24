@@ -25,7 +25,7 @@ async def test_nothing_personal(hass: HomeAssistant, imap):  # noqa: F811
     entry = await prepare(hass, imap)
     result = await async_get_config_entry_diagnostics(hass, entry)
     assert result["options"] == {"setup_imap": False, "show_codes": True, "forwarders": 1}
-    assert result["imap"] == [{"state": "not_loaded", "template": "none", "read_until": "2027-01-15T07:00:00+00:00", "seen_mails": 3}]
+    assert result["imap"] == [{"state": "not_loaded", "template": "none", "read_until": "2027-01-15T07:00:00+00:00", "error_since": None, "seen_mails": 3}]
     assert result["m365"] is None
     assert [(p["futar_kod"], p["allapot"]) for p in result["parcels"]] == [("foxpost", "atveheto"), ("foxpost", "feladva"), ("gls", "ma_erkezik")]
     text = json.dumps(result, ensure_ascii=False)
