@@ -1,5 +1,6 @@
 """Microsoft 365: sign-in, reading the mailbox, errors. Everything here is made up."""
 from datetime import datetime, timedelta
+import json
 import re
 import time
 from unittest.mock import patch
@@ -24,6 +25,7 @@ except ImportError:
     from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.csomagfigyelo.const import DOMAIN, EVENT_PARCEL
+from custom_components.csomagfigyelo.diagnostics import async_get_config_entry_diagnostics
 from custom_components.csomagfigyelo.m365 import UPDATE_INTERVAL
 from custom_components.csomagfigyelo.parser import html_to_text, parse_mail
 
@@ -550,3 +552,15 @@ def test_forwarded_html():
     raw = f"<div><b>Feladó:</b> Foxpost &lt;{sender}&gt;<br><b>Tárgy:</b> {subject}<br></div><p>{text}</p>"
     update = parse_mail("maria@minta.example", f"FW: {subject}", html_to_text(raw), NOW, {"maria@minta.example"})
     assert (update["futar_kod"], update["kod"]) == ("foxpost", "111222333")
+
+
+async def test_diagnostics(hass: HomeAssistant, aioclient_mock):
+    """The entry holds the token and the address, and these must not get into a bug report."""
+    serve(aioclient_mock, [message("a", "gls_today", NOW - timedelta(minutes=5))], {"a": "gls_today"})
+    entry = linked(hass)
+    await start(hass, entry)
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["m365"] == {"last_update_success": True, "last_error": None, "read_until": "2027-01-15T06:55:00+00:00"}
+    assert [p["allapot"] for p in result["parcels"]] == ["ma_erkezik"]
+    text = json.dumps(result)
+    assert not [v for v in ("hozzaferes", "frissito", TENANT, "berlo", "maria", "1234567890") if v in text]

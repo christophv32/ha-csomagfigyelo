@@ -378,6 +378,8 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`,
 | Nem látszik a kártya | lásd a [Kártya](#kártya) résznél |
 | A korábban megjött csomagok hiányoznak | futtasd a **Régi levelek beolvasása** műveletet |
 
+Hibajegyhez csatold a diagnosztikát is: **Beállítások → Eszközök és szolgáltatások → Magyar csomagfigyelő → ⋮ → Diagnosztikai adatok letöltése**. Nevet, címet, csomagszámot és kódot nem tartalmaz.
+
 Részletes napló:
 
 ```yaml
