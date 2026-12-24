@@ -68,9 +68,17 @@ class ParcelBook:
             parcel = self.parcels[key] = {"id": pid, "allapot": "", "elso": stamp}
         if mailbox and mailbox not in (mailboxes := parcel.setdefault("postafiokok", [])):
             mailboxes.append(mailbox)  # whose parcel it is; also learned from a mail that has no news
-        if known_before and (stamp < parcel["frissitve"] or rank[update["allapot"]] < rank[parcel["allapot"]]):
+        # a failed delivery: the courier tries again on a later day
+        postponed = (
+            not sent and not shop and parcel["allapot"] == MA_ERKEZIK and update["allapot"] == UTON
+            and update.get("nap", "") > parcel.get("nap", "")
+        )
+        if known_before and (
+            stamp < parcel["frissitve"] or (rank[update["allapot"]] < rank[parcel["allapot"]] and not postponed)
+        ):
             # an older mail arrived late: it can only fill in what is missing
-            if rank[update["allapot"]] > rank[parcel["allapot"]]:
+            missed = update["allapot"] == MA_ERKEZIK and update.get("nap", "") < parcel.get("nap", "")
+            if rank[update["allapot"]] > rank[parcel["allapot"]] and not missed:
                 parcel["allapot"] = update["allapot"]
             other_day = parcel.get("nap") != update.get("nap")
             for key, value in update.items():
@@ -79,7 +87,7 @@ class ParcelBook:
                     parcel.setdefault(key, value)
             return None
         before = {k: parcel.get(k) for k in ("allapot", "nap", "tol", "ig", "kesik")}
-        if update["allapot"] == MA_ERKEZIK and parcel.get("nap") != update.get("nap"):
+        if postponed or (update["allapot"] == MA_ERKEZIK and parcel.get("nap") != update.get("nap")):
             for key in ("tol", "ig", "kesik"):  # the time window of an earlier attempt
                 parcel.pop(key, None)
         if update["allapot"] == MA_ERKEZIK and "kesik" not in update and not shop:
