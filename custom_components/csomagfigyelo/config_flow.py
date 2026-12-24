@@ -11,23 +11,13 @@ from aiohttp import ClientError
 import jwt
 import voluptuous as vol
 
-from homeassistant.config_entries import (
-    SOURCE_REAUTH,
-    SOURCE_RECONFIGURE,
-    ConfigEntry,
-    ConfigFlowResult,
-    OptionsFlow,
-)
+from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_RECONFIGURE, ConfigEntry, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_TOKEN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.config_entry_oauth2_flow import (
-    MY_AUTH_CALLBACK_PATH,
-    AbstractOAuth2FlowHandler,
-    async_get_implementations,
-)
+from homeassistant.helpers.config_entry_oauth2_flow import MY_AUTH_CALLBACK_PATH, AbstractOAuth2FlowHandler, async_get_implementations
 
 from .application_credentials import tenant_context
 from .const import (

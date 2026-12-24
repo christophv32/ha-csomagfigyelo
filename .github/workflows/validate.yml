@@ -21,6 +21,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run ruff==0.17.8 check .
+
   tests:
     name: tests (Home Assistant ${{ matrix.home-assistant }})
     runs-on: ubuntu-latest
@@ -32,14 +38,19 @@ jobs:
             python: "3.13"
             packages: homeassistant==2025.1.0 pytest-homeassistant-custom-component==0.13.201 pycares==4.8.0
           - home-assistant: newest
-            python: "3.13"
-            packages: pytest-homeassistant-custom-component
+            python: "3.14"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install ${{ matrix.packages }}
+      - if: matrix.packages
+        run: pip install ${{ matrix.packages }}
+      # an exact version: an outdated Python fails here, instead of quietly testing an older release
+      - if: matrix.home-assistant == 'newest'
+        run: |
+          version=$(curl -fsS https://pypi.org/pypi/homeassistant/json | jq -r .info.version)
+          pip install "homeassistant==$version" "pytest-homeassistant==$version"
       # the versions that this Home Assistant itself uses
       - run: |
           home=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent)")

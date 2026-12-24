@@ -3,6 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
@@ -15,9 +16,7 @@ try:  # Home Assistant's own test package, from 2026.11
 except ImportError:
     from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, mock_integration
 
-from custom_components.csomagfigyelo.const import (
-    CARD_URL, DOMAIN, EVENT_PARCEL, EVENT_SENT, IMAP_TEMPLATE, OLD_IMAP_TEMPLATE, VERSION,
-)
+from custom_components.csomagfigyelo.const import CARD_URL, DOMAIN, EVENT_PARCEL, EVENT_SENT, IMAP_TEMPLATE, OLD_IMAP_TEMPLATE
 
 from .mails import MAILS
 

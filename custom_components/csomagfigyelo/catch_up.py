@@ -106,7 +106,7 @@ class CatchUp:
         try:
             await self._async_read(account)
             self._errors.pop(account, None)
-        except Exception:  # noqa: BLE001 - no connection, for example; the time stays, so nothing is lost
+        except Exception:  # no connection, for example; the time stays, so nothing is lost
             _LOGGER.debug("The missed mails could not be read, trying again later", exc_info=True)
             self._errors[account] = self._errors.get(account, 0) + 1
             again = True

@@ -20,17 +20,7 @@ from homeassistant.helpers.typing import ConfigType
 from .application_credentials import tenant_context
 from .card import async_add_card, async_remove_card
 from .config_flow import setup_imap, uses_old_template
-from .const import (
-    CARD_URL,
-    CONF_ACCOUNT_NAME,
-    CONF_TENANT,
-    DOMAIN,
-    EVENT_IMAP,
-    SERVICE_OLD_MAILS,
-    SERVICE_RECEIVED,
-    SERVICE_TEST,
-    VERSION,
-)
+from .const import CARD_URL, CONF_ACCOUNT_NAME, CONF_TENANT, DOMAIN, EVENT_IMAP, SERVICE_OLD_MAILS, SERVICE_RECEIVED, SERVICE_TEST, VERSION
 from .m365 import M365Mailbox
 from .manager import ParcelManager
 

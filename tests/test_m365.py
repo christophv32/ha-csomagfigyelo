@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import jwt
 import pytest
+
 from homeassistant import config_entries
 from homeassistant.components.application_credentials import ClientCredential, async_import_client_credential
 from homeassistant.config_entries import ConfigEntryState
