@@ -330,7 +330,7 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`,
 ## Adatvédelem
 
 - A leveleid feldolgozása **teljes egészében a saját Home Assistantedben** történik. Az integráció semmit nem küld ki, és nem kérdezi le a futárok oldalait. Microsoft 365-nél közvetlenül a Microsofttól kéri le a leveleidet, köztes szolgáltatás nélkül.
-- A levelek szövegét az integráció nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A kipipált csomagnak csak a számát és a futárját őrzi meg további 21 napig, hogy egy újraolvasott levél ne hozza vissza. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem. A már feldolgozott levelekről nagyjából fél napig egy ujjlenyomatot és az idejüket jegyzi meg, hogy egyiket se dolgozza fel kétszer.
+- A levelek szövegét az integráció nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A kipipált csomagnak csak a számát és a futárját őrzi meg további 21 napig, hogy egy újraolvasott levél ne hozza vissza. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem. A már feldolgozott levelekről nagyjából fél napig egy ujjlenyomatot és az idejüket jegyzi meg, hogy egyiket se dolgozza fel kétszer. A futároktól jött, de fel nem ismert levelekből 30 napig a futárt, az időpontot és a tárgy vázlatát őrzi meg: abból csak a szokásos szavak (például „csomag”, „úton”) maradnak meg, a többi helyén … vagy # áll. Ha egy csomagról csak a kézbesítés után értesül, annak a számát és a futárját is 21 napig jegyzi meg.
 - A csomaglista nem kerül be az előzmények adatbázisába, az események viszont igen: a Home Assistant alapból 10 napig megőrzi őket. Az IMAP integráció `imap_content` eseményében a levél szövege is benne van, a csomagfigyelő eseményeiben a címzett neve és bekapcsolt kódoknál a nyitókód. Ha ezt nem szeretnéd, vedd fel a `configuration.yaml` fájlba (ha már van `recorder:` szakaszod, abba), és indítsd újra a Home Assistantet. Az automatizmusaid ettől ugyanúgy működnek.
 
   ```yaml
@@ -377,8 +377,10 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`,
 | „Újra be kell jelentkezni” | jelentkezz be újra; ha a titkos kód járt le, hozz létre újat, és vedd fel az alkalmazás hitelesítő adatai közé |
 | Nem látszik a kártya | lásd a [Kártya](#kártya) résznél |
 | A korábban megjött csomagok hiányoznak | futtasd a **Régi levelek beolvasása** műveletet |
+| Egy futár levele megjött, a csomag mégsem látszik | töltsd le a diagnosztikát: ha a levél az `unrecognised_mails` alatt van, a futár új formában ír, kérlek [jelezd](https://github.com/christophv32/ha-csomagfigyelo/issues/new/choose) |
+| „Egy napja nem olvasható a postafiók” javítási értesítés | nézd meg, működik-e az IMAP vagy a Microsoft 365, és nem kér-e új bejelentkezést; ha helyreállt, az értesítés magától eltűnik |
 
-Hibajegyhez csatold a diagnosztikát is: **Beállítások → Eszközök és szolgáltatások → Magyar csomagfigyelő → ⋮ → Diagnosztikai adatok letöltése**. Nevet, címet, csomagszámot és kódot nem tartalmaz.
+Hibajegyhez csatold a diagnosztikát is: **Beállítások → Eszközök és szolgáltatások → Magyar csomagfigyelő → ⋮ → Diagnosztikai adatok letöltése**. Nevet, címet, csomagszámot és kódot nem tartalmaz, azt viszont igen, hogy melyik futártól jött olyan levél, amelyet nem ismert fel.
 
 Részletes napló:
 
