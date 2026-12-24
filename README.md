@@ -73,7 +73,7 @@ A Home Assistant nem a rendes jelszavaddal lép be, hanem egy külön, bármikor
 1. A Gmail keresőjében nyomd meg a jobb oldali szűrő ikont, és a **Feladó** mezőbe másold be ezt:
 
    ```text
-   gls-hungary.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR packeta.hu OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR fedex.com OR vinted.hu OR kifli.hu OR ertesitesek@allegro.com OR ertesitesek@allegro.hu OR ertesitesek@allegromail.com
+   gls-hungary.com OR gls-group.eu OR gls-group.com OR expressone.hu OR foxpost.hu OR posta.hu OR dpd.hu OR dpd.com OR dpdgroup.com OR packeta.hu OR packeta.com OR alza.hu OR gw-world.com OR ups.com OR orders.temu.com OR eurodis.com OR sameday.hu OR dhl.com OR dhl.hu OR fedex.com OR vinted.hu OR vinted.com OR kifli.hu OR ertesitesek@allegro.com OR ertesitesek@allegro.hu OR ertesitesek@allegromail.com
    ```
 
 2. **Szűrő létrehozása** → jelöld be a **Címke alkalmazása** sort → **Új címke**, neve legyen `Csomag` → **Szűrő létrehozása**. A Gmail csak az ezután érkező levelekre teszi rá a címkét. Ha a régieken is látni szeretnéd, jelöld be a szűrőnél a **Szűrő alkalmazása az egyező beszélgetésekre is** sort. Ha már korábban létrehoztad a szűrőt, írd át a **Feladó** mezőjét a fenti listára, különben az újabb futárok és az Allegro levelei kimaradnak.
