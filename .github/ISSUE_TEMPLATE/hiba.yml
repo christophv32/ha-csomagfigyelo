@@ -1,0 +1,61 @@
+name: Hibajelentés
+description: Hiányzik egy csomag, rossz az állapota, vagy valami más nem működik
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Köszönöm, hogy jelzed! **A hibajegy nyilvános:** nevet, címet, telefonszámot, csomagszámot és nyitókódot ne írj bele, a képernyőképen se maradjon ilyen.
+  - type: textarea
+    id: leiras
+    attributes:
+      label: Mi történt, és mit vártál helyette?
+    validations:
+      required: true
+  - type: input
+    id: verzio
+    attributes:
+      label: A csomagfigyelő verziója
+      placeholder: 0.7.0
+    validations:
+      required: true
+  - type: input
+    id: ha
+    attributes:
+      label: A Home Assistant verziója
+      placeholder: 2026.12.3
+    validations:
+      required: true
+  - type: dropdown
+    id: postafiok
+    attributes:
+      label: Honnan jönnek a leveleid?
+      options:
+        - Gmail (IMAP)
+        - Más postafiók (IMAP)
+        - Microsoft 365
+        - Outlook.com, Hotmail, Live
+        - Másik fiókból továbbítom őket
+        - Nem levéllel kapcsolatos
+    validations:
+      required: true
+  - type: input
+    id: futar
+    attributes:
+      label: Melyik futár csomagja?
+      description: Ha egy bolt vagy piactér (például Allegro, Vinted) küldte a levelet, azt is írd meg.
+  - type: textarea
+    id: level
+    attributes:
+      label: A futár levele
+      description: Ha hiányzik vagy rossz egy csomag, a levél feladója, tárgya és szövege segít a legtöbbet. A személyes adatokat cseréld kitalált, de ugyanolyan hosszú adatokra (például a 12345678 számot 11111111-re), mert a formájuk számít.
+  - type: textarea
+    id: diagnosztika
+    attributes:
+      label: Diagnosztika
+      description: "Beállítások → Eszközök és szolgáltatások → Magyar csomagfigyelő → ⋮ → Diagnosztikai adatok letöltése. Húzd ide a fájlt. A csomagfigyelő személyes adatot nem tesz bele, de a Home Assistant a telepített egyéni integrációid listáját igen."
+  - type: textarea
+    id: naplo
+    attributes:
+      label: Napló
+      description: Ha van hibaüzenet. Nézd át, hogy nincs-e benne személyes adat.
+      render: text
