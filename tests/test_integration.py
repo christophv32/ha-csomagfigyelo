@@ -295,7 +295,7 @@ async def test_old_mails(hass: HomeAssistant, imap, monkeypatch):
     hass.bus.async_listen(EVENT_PARCEL, callback(lambda e: events.append(e.data)))
     await setup(hass, imap)
     result = await hass.services.async_call(DOMAIN, "regi_levelek", {"napok": 5}, blocking=True, return_response=True)
-    assert result == {"levelek": 5, "csomagok": 4, "feladott": 0}
+    assert result == {"levelek": 5, "csomagok": 4, "feladott": 0, "kihagyott": 0}
     assert hass.states.get(TODAY).attributes["osszefoglalo"] == "GLS (11:00–14:00)"
     assert asked[0].startswith("SINCE 10-Jan-2027 ") and closed and events == []
 

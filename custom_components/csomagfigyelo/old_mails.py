@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 from datetime import datetime, timedelta
+import logging
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -14,16 +15,19 @@ from homeassistant.util import dt as dt_util
 from .const import IMAP_TEMPLATE
 from .parser import COURIERS
 
+_LOGGER = logging.getLogger(__name__)
+
 MAX_MAILS = 200
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()  # strftime would follow the locale
 
 
 async def async_fetch_old_mails(
     hass: HomeAssistant, account: Mapping[str, Any], days: int, watched_only: bool = False
-) -> list[tuple[str, str, str, datetime]]:
+) -> tuple[list[tuple[str, str, str, datetime]], int]:
     """Sender, subject, text and time of the courier mails, the oldest first. The mails stay unread.
 
     ``watched_only``: only the watched folder, and it is an error if that cannot be read.
+    The number at the end: how many mails had to be skipped, because they could not be read.
     """
     # Loaded when needed, and not an "after_dependency" on purpose: this integration has to start
     # before IMAP does, or it would miss the mail that IMAP passes on at startup.
@@ -35,6 +39,7 @@ async def async_fetch_old_mails(
     wanted += ['SUBJECT "fw:"', 'SUBJECT "fwd:"']
     template = Template(IMAP_TEMPLATE, hass)
     found: dict[str, tuple[str, str, str, datetime]] = {}
+    unreadable: set[str] = set()
 
     client = await imap.connect_to_server(account)
     try:
@@ -59,17 +64,21 @@ async def async_fetch_old_mails(
                 if response.result != "OK" or len(response.lines) < 2:
                     continue
                 message = imap.ImapMessage(response.lines[1])
-                when = message.date
-                if when is None:
-                    continue
-                when = dt_util.as_local(when if when.tzinfo else when.replace(tzinfo=dt_util.UTC))
-                text = str(template.async_render({"text": message.text}, parse_result=False))
                 key = message.message_id or f"{folder}-{number}"
-                found[key] = message.sender, message.subject, text, when
+                try:
+                    when = message.date
+                    if when is None:
+                        continue
+                    when = dt_util.as_local(when if when.tzinfo else when.replace(tzinfo=dt_util.UTC))
+                    text = str(template.async_render({"text": message.text}, parse_result=False))
+                    found[key] = message.sender, message.subject, text, when
+                except Exception:  # an unknown character set, for example; it must not hold up the rest
+                    _LOGGER.exception("Could not read a mail")
+                    unreadable.add(key)
                 await asyncio.sleep(0)
     finally:
         try:
             await client.logout()
         except Exception:  # noqa: BLE001 - the connection is not needed any more
             pass
-    return sorted(found.values(), key=lambda m: m[3])
+    return sorted(found.values(), key=lambda m: m[3]), len(unreadable)
