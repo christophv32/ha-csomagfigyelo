@@ -390,6 +390,10 @@ logger:
     custom_components.csomagfigyelo: debug
 ```
 
+## Köszönet
+
+nkaroly redditezőnek az öt Express One-levélért: ezek alapján ismeri fel az automatába érkező csomagokat, a raktártól a kézbesítésig.
+
 ## Licenc
 
 [MIT](LICENSE)

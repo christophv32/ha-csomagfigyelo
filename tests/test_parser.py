@@ -36,6 +36,7 @@ def parse(name, when=NOW):
         ("eo_box_today", {"id": "158000000000000000000002", "felado": "Allegro International Marketplace", "allapot": "ma_erkezik", "nap": TODAY, "tol": "15:23", "ig": "17:23", "hely": "ExoBox - Budapest, Minta tér 1. - Mintabolt"}),
         ("eo_box_ready", {"id": "158000000000000000000002", "felado": "Allegro International Marketplace", "allapot": "atveheto", "kod": "123456", "hatarido": "2027-01-18T14:31",
                           "hely": "ExoBox - Budapest, Minta tér 1. - Mintabolt", "cim": "Budapest Minta tér 1. 1111"}),
+        ("eo_box_done", {"id": "158000000000000000000002", "felado": "Allegro International Marketplace", "allapot": "kezbesitve"}),
         ("eo_home_depot", {"id": "158000000000000000000001", "felado": "Minta Áruház", "allapot": "uton", "nap": "2027-01-15"}),
         ("fox_way", {"id": "CLFOX100000000000001", "felado": "Minta Kft", "allapot": "uton", "hely": "FOXPOST A-BOX Minta utca"}),
         ("fox_ready", {"id": "CLFOX100000000000001", "felado": "Minta Kft", "allapot": "atveheto", "hely": "FOXPOST A-BOX Minta utca",
@@ -212,6 +213,7 @@ def test_life_of_a_parcel():
     ("allegro_way", "dpd"), ("allegro_late", "packeta"), ("allegro_dhl", "dhl"), ("allegro_mpl", "mpl"), ("allegro_dpd_today", "dpd"), ("allegro_mpl_ready", "mpl"),
     ("allegro_mpl_done", "mpl"), ("allegro_fox_ready", "foxpost"), ("allegro_packeta", "packeta"),
     ("eo_box_depot", "expressone"), ("eo_box_failed", "expressone"), ("eo_box_today", "expressone"), ("eo_box_ready", "expressone"),
+    ("eo_box_done", "expressone"),
 ])
 def test_courier_behind_allegro(name, courier):
     assert parse(name)["futar_kod"] == courier
@@ -254,11 +256,13 @@ def test_parcel_handed_over_by_packeta_is_listed_once(names):
 def test_express_one_parcel_locker():
     book = ParcelBook()
     seen = []
-    for hours, name in enumerate(("eo_box_depot", "eo_box_failed", "eo_box_today", "eo_box_ready")):
+    for hours, name in enumerate(("eo_box_depot", "eo_box_failed", "eo_box_today", "eo_box_ready", "eo_box_done")):
         book.apply(parse(name), NOW + timedelta(hours=hours))
         (item,) = book.items(NOW + timedelta(hours=hours))
         seen.append((item["allapot"], item["nap"]))
-    assert seen == [("uton", TODAY), ("uton", "2027-01-16"), ("ma_erkezik", TODAY), ("atveheto", TODAY)]
+    assert seen == [("uton", TODAY), ("uton", "2027-01-16"), ("ma_erkezik", TODAY), ("atveheto", TODAY),
+                    ("kezbesitve", TODAY)]
+    assert book.items(NOW + timedelta(days=1)) == []
 
 
 def test_failed_delivery_moves_the_parcel_to_the_new_day():
