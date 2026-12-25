@@ -483,3 +483,72 @@ def test_mail_without_number_finds_the_parcel_of_its_own_mailbox():
     done = NOW + timedelta(hours=1)
     book.apply({"id": "", "futar_kod": "foxpost", "allapot": "kezbesitve", "postafiok": "b@example.com"}, done)
     assert {i["id"]: i["allapot"] for i in book.items(done)} == {"CLFOX1": "atveheto", "CLFOX2": "kezbesitve"}
+
+
+FOX, EO, BOX = "CLFOX100000000000001", "158000000000000000000001", "ExoBox - Budapest, Minta tér 1. - Mintabolt"
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("eo_point", {"id": EO, "felado": "Minta Áruház", "allapot": "uton", "nap": "2027-01-16", "hely": BOX}),
+    ("eo_soon", {"id": EO, "felado": "Minta Áruház", "allapot": "ma_erkezik", "nap": TODAY, "tol": "08:00", "ig": "08:10"}),
+    ("fox_redirect", {"id": FOX, "felado": "Minta Kft", "allapot": "bejelentve", "hely": "FOXPOST A-BOX Minta tér"}),
+    ("fox_redirected", {"id": FOX, "felado": "Minta Kft", "allapot": "uton", "hely": "FOXPOST A-BOX Minta tér"}),
+    ("fox_collected", {"id": FOX, "felado": "Minta Kft", "allapot": "uton"}),
+    ("fox_collected_locker", {"id": FOX, "allapot": "uton"}),
+    ("fox_started", {"id": FOX, "felado": "Minta Anna", "allapot": "uton", "hely": "FOXPOST A-BOX Minta utca"}),
+    ("fox_full", {"id": FOX, "allapot": "uton"}),
+    ("fox_person", {"id": FOX, "allapot": "atveheto", "kod": "331", "hatarido": "2027-01-16T19:00",
+                    "hely": "Minta Park az automatánk feletti területen"}),
+    ("fox_code", {"id": "CLFOX100000000000002", "irany": "feladott", "allapot": "feladando", "cimzett": "Minta Anna", "kod": "123456789"}),
+    ("mpl_old", {"id": "PBE8T10000001", "felado": "Minta Bolt", "allapot": "bejelentve", "utanvet": 35190}),
+    ("mpl_office", {"id": "PN10000000001", "felado": "Minta Bolt", "allapot": "atveheto", "hely": "Budapest 1 posta",
+                    "cim": "1111 Budapest, Minta tér 1", "hatarido": "2027-01-25T23:59"}),
+    ("mpl_foreign", {"id": "LT100000001GB", "allapot": "atveheto", "hely": "Budapest 1 posta", "cim": "1111 Budapest, Minta tér 1",
+                     "hatarido": "2027-01-31T23:59"}),
+    ("mpl_customs", {"id": "LT100000001GB", "allapot": "uton"}),
+    ("mpl_opinion", {"id": "PKVF100000001", "allapot": "kezbesitve"}),
+    ("mpl_posted", {"id": "PIE8T10000002", "irany": "feladott", "allapot": "feladva"}),
+    ("dpd_locker", {"id": "16380000000001", "felado": "DPD POLSKA SP. Z.O.O./Minta", "allapot": "atveheto", "hely": "DPD AlzaBox (Minta)",
+                    "cim": "1111 BUDAPEST, MINTA U. 1", "kod": "123456", "hatarido": "2027-01-16T23:59"}),
+    ("dpd_redirected", {"id": "16380000000001", "felado": "Minta SE", "allapot": "uton", "nap": "2027-01-18"}),
+    ("packeta_posted", {"id": "Z1000000002", "irany": "feladott", "allapot": "uton"}),
+    ("temu_packeta", {"id": "Z1000000001", "felado": "Minta Fulfilment", "futar_kod": "packeta", "allapot": "atveheto",
+                      "hely": "Budapest, Minta tér 1", "kod": "ABCDE", "hatarido": "2027-01-22T23:59"}),
+    ("temu_shipped", {"id": "PO-090-10000000000000001", "felado": "Temu", "allapot": "uton"}),
+    ("temu_moving", {"id": "PO-090-10000000000000001", "felado": "Temu", "allapot": "uton"}),
+    ("bhs_today", {"id": "BHS202701150000000001-1", "felado": "MINTA KFT", "allapot": "ma_erkezik", "nap": TODAY, "tol": "08:00", "ig": "17:00"}),
+    ("hdt_tomorrow", {"id": "1000001", "felado": "Minta Telekom", "allapot": "uton", "nap": "2027-01-16"}),
+    ("kumi_announced", {"id": "00001000001", "felado": "Minta Kft", "allapot": "bejelentve", "utanvet": 80770}),
+])
+def test_recognised_more(name, expected):
+    update = parse(name)
+    courier = update.pop("futar_kod")
+    if "futar_kod" in expected:
+        assert courier == expected["futar_kod"]
+    assert update == {k: v for k, v in expected.items() if k != "futar_kod"}
+
+
+def test_courier_is_minutes_away():
+    """The new, short window takes the place of the two hour one."""
+    book = ParcelBook()
+    book.apply(parse("eo_today"), NOW)
+    later = NOW + timedelta(hours=6)
+    assert book.apply(parse("eo_soon", later), later)
+    assert summary(book.items(later)) == "Express One (14:00–14:10)"
+
+
+def test_redirected_parcel_has_the_new_place():
+    book = ParcelBook()
+    for hours, name in enumerate(("fox_redirect", "fox_collected", "fox_full")):
+        book.apply(parse(name), NOW + timedelta(hours=hours))
+    (item,) = book.items(NOW + timedelta(hours=3))
+    assert (item["allapot"], item["hely"]) == ("uton", "FOXPOST A-BOX Minta tér")
+
+
+def test_redirected_to_another_day():
+    book = ParcelBook()
+    today = parse("dpd_redirected") | {"allapot": "ma_erkezik", "nap": TODAY, "tol": "10:00", "ig": "11:00"}
+    book.apply(today, NOW)
+    book.apply(parse("dpd_redirected"), NOW + timedelta(hours=1))
+    (item,) = book.items(NOW + timedelta(hours=1))
+    assert (item["allapot"], item["nap"], item["idoablak"]) == ("uton", "2027-01-18", "")
