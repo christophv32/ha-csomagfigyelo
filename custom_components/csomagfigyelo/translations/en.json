@@ -180,6 +180,24 @@
           "description": "How many days to go back."
         }
       }
+    },
+    "uzenet": {
+      "name": "Courier message",
+      "description": "Processes a courier's Viber message or SMS that your phone has passed on.",
+      "fields": {
+        "szoveg": {
+          "name": "Text",
+          "description": "The whole text of the message."
+        },
+        "futar": {
+          "name": "Courier",
+          "description": "The sender of the message, such as GLS Hungary. If empty, it is guessed from the text."
+        },
+        "postafiok": {
+          "name": "Mailbox",
+          "description": "Whose parcel it is. Only needed if you watch more than one mailbox."
+        }
+      }
     }
   }
 }
