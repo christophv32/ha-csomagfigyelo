@@ -36,6 +36,15 @@ MAILS = {
     "eo_processing": ("ertesites@expressone.hu", "Küldemény feldolgozása megkezdődött",
         "Tisztelt Minta Mária! Értesítjük, hogy a(z) Minta Áruház partnerünk az Ön részére kézbesítendő küldeményét "
         "várhatóan 2027-01-16 napon kézbesítjük. 158000000000000000000001"),
+    "eo_announced": ("ertesites@expressone.hu", "Előzetes értesítés csomag érkezéséről",
+        "Tisztelt Minta Mária! Értesítjük, hogy a(z) Minta Áruház - partnerünk az Ön részére kézbesítendő, 1 darab csomagból álló "
+        "küldemény feladását jelezte felénk. A küldemény átadása futárszolgálatunk részére még nem történt meg. Amennyiben a feladó "
+        "átadja a csomagot, a kézbesítés 8 munkanapon belül várható. A TÉNYLEGES SZÁLLÍTÁS REGGELÉN ÉRTESÍTŐ E-MAILT KÜLDÜNK ÖNNEK. "
+        "Kézbesítési információk A kiszállítás napján reggel újabb értesítést küldünk, amely tartalmazza: a kézbesítés várható "
+        "időpontját, szűkítve azt, 2 órás időablakra Küldemény adatai Küldeményszám: 158000000000000000000001 Címzett: Minta Mária "
+        "Budapest Minta utca 2. 1111 Telefonszám: 36000000000 Fizetendő összeg: 0 Ft. Várható kézbesítési idő: 10:24 – 14:24, "
+        "amely nem időgarantált szolgáltatás The parcel has not yet been handed over to our courier service."),
+    "eo_announced_no_number": ("ertesites@expressone.hu", "Előzetes értesítés csomag érkezéséről", "Tisztelt Minta Mária! Csomagja érkezik."),
     "eo_today": ("ertesites@expressone.hu", "Csomag kézbesítés ma – ETA és módosítás",
         "<style>p{a:b}</style><p>Értesítjük, hogy a(z) Minta Áruház partnerünk által feladott küldemény</p>"
         "<td>158000000000000000000001</td><td>Ref. nr.: 158000000000000000000001</td><td>ETA:</td><td>13:22-15:22</td>"),
