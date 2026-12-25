@@ -277,6 +277,8 @@ def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | Non
         return out | {"allapot": KEZBESITVE}
     if re.search(r"feldolgozás\w* megkezd", f"{subject} {text[:300]}"):
         return out | {"allapot": UTON, "nap": _day(text, "várhatóan"), "hely": place}
+    if pid and "Előzetes értesítés" in subject:  # without a number it stays among the unrecognised ones
+        return out | {"allapot": BEJELENTVE, "nap": _day(text, "várhatóan"), "hely": place}
     return _generic(subject, text, when, out) if pid else None
 
 
