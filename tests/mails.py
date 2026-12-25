@@ -84,6 +84,97 @@ MAILS = {
     "eo_home_depot": ("ertesites@expressone.hu", "Express One értesítő 2027.01.14.",
         "Értesítjük, hogy a(z) Minta Áruház partnerünk küldeményének feldolgozását megkezdtük, várhatóan 2027-01-15 napon kézbesítjük. "
         "158000000000000000000001 Kézbesítési adatok: Név: Minta Mária Cím: Budapest Minta utca 2. 1111"),
+    "eo_point": ("ertesites@expressone.hu", "Csomag érkezik átvételi pontra – utánvét",
+        "Tisztelt Minta Mária! Értesítjük, hogy a(z) Minta Áruház - partnerünk az Ön részére kézbesítendő, 1 darab csomagból álló küldeménye "
+        "annak érdekében, hogy mielőbb átadásra kerüljön az alábbi kézbesítési helyre kerül kiszállításra: Végleges átvételi hely címadatok: "
+        "Név: ExoBox - Budapest, Minta tér 1. - Mintabolt Cím: Budapest Minta tér 1. 1111 A kapott információ alapján, várhatóan 2027-01-16 "
+        "napon kézbesítjük azt a fentebb megadott átvételi helyre. A küldemény átvételekor fizetendő összeg: 0 Ft. A küldeményt a következő "
+        "számon (fuvarlevélszám) tartjuk nyilván: 158000000000000000000001 Ref. nr.: AP00000000000001"),
+    "eo_soon": ("ertesites@expressone.hu", "Futár 15 percen belül érkezik",
+        "Tisztelt Minta Mária! A(z) 158000000000000000000001 küldeményszámon nyilvántartott, Minta Áruház partnerünk által az Ön részére "
+        "feladott 1 darab csomagból álló küldeményt futárunk 10 percen belül az alábbi címre szállítja ki: Név: Minta Mária Minta utca 2. "
+        "Cím: Budapest 1111 Üdvözlettel: Express One Futár (+36000000000)"),
+    "fox_redirect": ("no-reply@foxpost.hu", "Csomagod átirányítjuk",
+        f"{NAME} Ezúton értesítünk, hogy a FOXPOST rendszerében egy csomag feladásához szükséges csomagszámot hoztak létre. A csomagot még nem "
+        "adták át a FOXPOST részére. A csomag adatai: Feladó: Minta Kft. Csomagszám: CLFOX100000000000001 Célátvételi pont: A(z) FOXPOST A-BOX "
+        "Minta utca csomagautomatánk telítettsége miatt, annak érdekében, hogy csomagodat mielőbb átvehesd, átirányítjuk azt a következő "
+        "átvételi pontra: FOXPOST A-BOX Minta tér. Kézbesítés típusa: Csomagautomata Az átvételi pont pontos címe: 1111 Budapest, Minta tér 1."),
+    "fox_redirected": ("no-reply@foxpost.hu", "FOXPOST csomag átirányítása",
+        f"{NAME} A(z) FOXPOST A-BOX Minta utca csomagautomatánk telítettsége vagy műszaki hibája miatt, annak érdekében, hogy Minta Kft. által "
+        "küldött CLFOX100000000000001 számú csomagodat mielőbb átvehesd, átirányítottuk azt a következő automatába: FOXPOST A-BOX Minta tér. "
+        "Automatánk pontos címe: 1111 Budapest, Minta tér 1."),
+    "fox_collected": ("no-reply@foxpost.hu", "Csomagodat begyűjtöttük partnerünktől",
+        f"{NAME} CLFOX100000000000001 számú csomagodat Minta Kft. partnerünk átadta részünkre, már úton van a raktárunkba."),
+    "fox_collected_locker": ("no-reply@foxpost.hu", "Csomagodat begyűjtöttük a feladási automatából",
+        f"{NAME} CLFOX100000000000001 számú csomagodat futárunk begyűjtötte a feladási automatából, így már a küldemény úton van raktárunkba, "
+        "hogy feldolgozzuk és kiszállítsuk részedre."),
+    "fox_started": ("no-reply@foxpost.hu", "Küldeményed elindult feléd",
+        f"{NAME} Örömmel értesítünk, hogy Minta Anna csomagot adott fel számodra FOXPOST-on keresztül. Amint megérkezik a küldeményed a(z) "
+        "FOXPOST A-BOX Minta utca átvételi pontra, SMS-ben vagy Viber üzenetben és e-mailben is elküldjük az átvételhez szükséges nyitókódot. "
+        "Csomagod azonosítószáma: CLFOX100000000000001"),
+    "fox_full": ("no-reply@foxpost.hu", "Csomagod felszabaduló helyre várakozik",
+        f"{NAME} CLFOX100000000000001 számú csomagodat a célautomata túltelítettsége miatt egyelőre nem tudjuk kézbesíteni. Amint szabadul fel "
+        "hely, csomagodat behelyezzük, majd e-mail értesítésben is elküldjük az átvételhez szükséges nyitókódot."),
+    "fox_person": ("no-reply@foxpost.hu", "Csomagodat személyesen átveheted",
+        "Kedves Ügyfelünk! Az általad választott Minta Park automata telítettsége miatt, hogy mihamarabb kézhez vehesd CLFOX100000000000001 "
+        "számú csomagod, kollégánk 2027-01-16 (szombat) 15:00 - 19:00 között a(z) Minta Park | az automatánk feletti területen található FOXPOST "
+        "ideiglenes csomagátadó pontjában személyesen vár, hogy átadhassa küldeményed. Csomagod kódja: 331 Ha csomagod utánvétes, a helyszínen "
+        "bankkártyával tudod kifizetni."),
+    "fox_code": ("no-reply@foxpost.hu", "Minta Anna részére küldendő csomagod feladási kódja megérkezett",
+        "Kedves Minta Mária, Csomagfeladási kódod a következő: 123456789 A fenti kódot kell megadnod az automata Csomagküldés menüjén belül, "
+        "amikor feladod a csomagot. Csomag azonosítója: CLFOX100000000000002"),
+    "mpl_old": ("kozponti.ertesites@posta.hu", "Csomagküldemény",
+        "Tisztelt Minta Mária! Csomagküldemény Értesítjük, hogy csomagküldeményt adtak fel Önnek. Küldemény adatai Feladó: Minta Bolt "
+        "Küldeményazonosító: PBE8T10000001 Feladás dátuma: 2027.01.14. Árufizetési összeg: 35190 Ft"),
+    "mpl_office": ("kozponti.ertesites@posta.hu", "Csomagod a postán átvehető",
+        f"{NAME} Csomagod 2027.01.25-ig átvehető az alábbi postán: Átvétel helye: Budapest 1 posta Átvétel címe: 1111 Budapest, Minta tér 1 "
+        "Nyitvatartás: H:08:00-18:00 Átvehető: 2027.01.15 - 2027.01.25. Feladó: Minta Bolt Csomagazonosító: PN10000000001 Kérjük"),
+    "mpl_foreign": ("kozponti.ertesites@posta.hu", "Nemzetközi küldeménye érkezett",
+        "Tisztelt Minta Mária! Nemzetközi küldeménye érkezett Értesítjük, hogy küldeménye átvehető az alábbi helyszínen 2027.01.31-ig. "
+        "Átvétel helye: Budapest 1 posta Átvétel címe: 1111 Budapest, Minta tér 1 A térkép megnyitásához kattintson ide "
+        "Nemzetközi küldeményazonosító: LT100000001GB Átvehető: H:08:00-18:00"),
+    "mpl_customs": ("kozponti.ertesites@posta.hu", "Online fizetés",
+        "Tisztelt Ügyfelünk! Vámkezelt nemzetközi küldemény online fizetése Értesítjük, hogy nemzetközi postai küldeménye érkezett a Magyar "
+        "Posta kezelésébe, melynek vámkezelését elvégeztük. Küldemény azonosító: LT100000001GB Hozzáférési kód: 100000 "
+        "Online fizetési határidő: 2027.01.17. 09:38"),
+    "mpl_opinion": ("kozponti.ertesites@posta.hu", "Véleménye fontos számunkra!",
+        "Tisztelt MINTA MÁRIA! A PKVF100000001 küldemény kézbesítése sikeresen megtörtént. Ezúton is köszönjük"),
+    "mpl_posted": ("kozponti.ertesites@posta.hu", "Csomagautomata szolgáltatás igénybevétele",
+        "Tisztelt Minta Mária! Csomagautomata szolgáltatás igénybevétele Értesítjük, hogy az Ön által kezdeményezett Csomagautomata tranzakciót "
+        "regisztráltuk. Tájékoztatjuk, hogy a jelen értesítés nem minősül a postai küldemény felvételéről szóló igazolásnak. A feladásról szóló "
+        "visszaigazolást, a csomag felvételét követően újabb üzenetben juttatjuk el Önhöz. Küldeményazonosító: PIE8T10000002"),
+    "dpd_locker": ("noreply@dpd.hu", "Értesítés 16380000000001 DPD POLSKA SP. Z.O.O./Minta küldemény átvételi lehetőségéről",
+        "Tisztelt Címzett! Értesítjük, hogy a(z) DPD POLSKA SP. Z.O.O./Minta partnerünk által az Ön részére feladott 16380000000001 csomago(ka)t "
+        "futárunk a mai napon elhelyezte az Ön által kiválasztott csomagautomatába. Feladó és csomagszám Csomagautomata címe DPD POLSKA SP. "
+        "Z.O.O./Minta DPD AlzaBox (Minta) '''' 16380000000001 1111 BUDAPEST, MINTA U. 1. Információk: Utánvét: 0.0 Ft A küldemény átvételéhez "
+        "szükséges pinkód: 123456 Tájékoztatjuk, hogy az Ön által kiválasztott csomagautomatából a behelyezést követő másnap éjfélig van lehetősége"),
+    "dpd_redirected": ("noreply@dpdgroup.com", "Your parcel 16380000000001 was redirected successfully",
+        "Dear Minta Mária, According to your instructions your parcel from Minta SE c/o DPD HU will be delivered on 2027-01-18 at the agreed "
+        "location. Parcel number: 16380000000001 Where: Minta Mária 1111 Budapest"),
+    "packeta_posted": ("noreply@packeta.hu", "Információ a csomagról",
+        "Tisztelt Ügyfelünk! megerősítjük, hogy a Z 100 0000 002 számú csomagot átvettük szállításra, és azt a kiválasztott címzettnek "
+        "kézbesítjük."),
+    "temu_packeta": ("notice@orders.temu.com", "Temu csomagja megérkezett az átvevőpontra.",
+        "Adataid védelme érdekében a Temu soha nem adja ki az e-mail-címedet harmadik félnek. Tisztelt Ügyfelünk! az Ön Z 100 0000 001 számú "
+        "csomagja feladótól Minta Fulfilment átvételre készen áll az alábbi átvevőhelyen: Budapest, Minta tér 1. Az átvételhez szükséges jelszó "
+        "ABCDE . Csomagját átveheti legkésőbb az alábbi napon 2027.01.22. Csomag nyomkövetés Z 100 0000 001."),
+    "temu_shipped": ("temu@orders.temu.com",
+        "Rendelés úton, és elérhető a(z) Packeta nyomonkövetési száma (Rendelésazonosító: #PO-090-10000000000000001)",
+        f"{NAME} Megrendelésedet elküldték, és a nyomonkövetési szám elkészült. A(z) Packeta nyomonkövetési szám: Z1000000001."),
+    "temu_moving": ("temu@orders.temu.com",
+        "Temu rendelésed szállítási állapota frissült ekkor: 2027. január 15. 05:51 (#PO-090-10000000000000001)",
+        f"{NAME} Íme a csomagod legutóbbi nyomonkövetési frissítései: Vámellenőrzés befejeződött"),
+    "bhs_today": ("swh_noreply@bhstrans.hu", "BHS Express - csomag értesítő",
+        "Tisztelt MINTA MÁRIA! Ezúton értesítjük, hogy a partnerünk által feladott csomago(ka)t a mai napon kézbesítjük ön részére a következők "
+        "szerint. Tervezett kézbesítés: 8:00-17:00 Kézbesítési cím: 1111 Budapest, Minta utca 2. Feladó: MINTA KFT. "
+        "Csomagszám: [ BHS202701150000000001-1](https://bhs.example) Utánvét összege: 0 HUF"),
+    "hdt_tomorrow": ("noreply@homedt.hu", "HDT küldemény érkezési értesítés",
+        "Tisztelt Minta Mária!<br /><br />Önnek holnap küldeménye érkezik! <br /><br />Feladó: Minta Telekom<br>Kövesse nyomon küldeményét a "
+        "HDT App-ban <br />Küldemény azonosító: 1000001 <br />Megrendelő neve: Minta Mária"),
+    "kumi_announced": ("ertesites@kumifutar.hu", "#1000001# Kumi Futár - Előzetes szállítási információ",
+        "Tisztelt Minta Mária! A mai napon Partnerünk (Minta Kft.) szállítási megbízást rögzített a rendszerünkben. A megbízást rendszerünk "
+        "befogadta, de a küldeményt Partnerünk még nem adta át részünkre. Utánvét összege: 80.770 Ft Fizetési opció: készpénz "
+        "A küldemény azonosítója: 00 001 000 001 (KI - MINTA) (biztonsági kód: aBcDe1)"),
     "eo_no_number": ("ertesites@expressone.hu", "Újdonság: csomagod átvehető lesz automatában is", "Próbáld ki az ExoBoxot!"),
     "fox_way": ("no-reply@foxpost.hu", "Csomagod már a raktárunkban van",
         f"{NAME} Csomagod, amelyet Minta Kft. adott fel számodra, már raktárunkban van, hamarosan kiszállításra kerül ide: "
