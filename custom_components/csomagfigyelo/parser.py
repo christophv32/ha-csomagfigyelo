@@ -45,6 +45,10 @@ COURIERS: dict[str, dict[str, Any]] = {
     "sameday": {"name": "Sameday", "domains": ("sameday.hu",), "track": ""},
     "dhl": {"name": "DHL", "domains": ("dhl.com", "dhl.hu"), "track": ""},
     "fedex": {"name": "FedEx", "domains": ("fedex.com",), "track": ""},
+    "bhs": {"name": "BHS Express", "domains": ("bhstrans.hu",), "track": ""},
+    "hdt": {"name": "Home Delivery Team", "domains": ("homedt.hu",),
+            "track": "https://www.homedt.hu/track?track_number={id}"},
+    "kumi": {"name": "Kumi Futár", "domains": ("kumifutar.hu",), "track": ""},
     # groceries with their own drivers
     "kifli": {"name": "Kifli.hu", "domains": ("kifli.hu",), "track": ""},
     # not a courier, but it writes to the seller about every step
@@ -68,7 +72,7 @@ _WINDOW = re.compile(
 )
 _DATE = r"(\d{4})[.\-/]\s?(\d{1,2})[.\-/]\s?(\d{1,2})"
 # 12990, 12 990 or 12.990 (a longer digit group is already the next number, such as the parcel's)
-_COD = re.compile(r"utánvét(?:\s+összege?)?\s*:\s*([1-9]\d{0,2}(?:[ .,]\d{3})+(?!\d)|\d+)", re.I)
+_COD = re.compile(r"(?:utánvét|árufizetési)(?:\s+összege?)?\s*:\s*([1-9]\d{0,2}(?:[ .,]\d{3})+(?!\d)|\d+)", re.I)
 # "nem lett kézbesítve" also contains "kézbesítve"
 _FAILED = re.compile(
     r"sikertelen\w* (?:kézbes|kiszáll|átad)|(?:kézbesítés|kiszállítás|átadás)\w* sikertelen"
@@ -81,6 +85,7 @@ _IGNORE = re.compile(r"számla érkezett|dinamikus csomagkövetés", re.I)  # in
 _SENT = re.compile(
     r"(?:kedves|tisztelt) feladó\b|parcellocker dropoff|utánvét értesítő|sikeres megrendelés"
     r"|igazolás.{0,20} csomagfeladás|\ba címzett\b.{0,20} átvette|előkészítettük átadásra"
+    r"|részére küldendő csomagod|csomagautomata szolgáltatás igénybevétele|a kiválasztott címzettnek kézbesítjük"
     r"|(?:általad|\bön által) feladott|feladott csomagod(?:at)?\b.{0,60} átvette",
     re.I,
 )
@@ -230,7 +235,8 @@ def _gls(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
             return {"id": pid, "allapot": KEZBESITVE}
         return None
     if re.search(r"csomag\s?információ", subject, re.I):
-        return out | {"allapot": BEJELENTVE, "nap": _day(text, "tervezett kézbesítés")}
+        return out | {"allapot": BEJELENTVE, "nap": _day(text, "tervezett kézbesítés"),
+                      "hely": _place(_first(r"GLS Átadópont:\s*(.{3,80}?)\s*utánvét", text))}
     if "Csomagja érkezik" in subject:
         # somebody has posted it in a parcel locker, and the courier has picked it up
         return {
@@ -245,8 +251,9 @@ def _gls(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
 def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     pid = _first((r"(?<!\d)(\d{20,26})(?!\d)", r"Ref\. nr\.: ((?=\w*\d)[A-Z0-9]{6,30})\b"), text)
     out = {"id": pid, "felado": _first((r"a\(z\) (.{2,40}?) partnerünk", r"\d\), (.{2,40}?) partnerünk",
-                                        r"!\s*(.{2,40}?) által \d{15}", r"\) számú (.{2,40}?) csomagja átvételre"), text)}
-    place = _place(_first((r"(?:átvételi pont|kézbesítési) adat\w*: Név: (.{3,80}?) Cím:",
+                                        r"!\s*(.{2,40}?) által \d{15}", r"\) számú (.{2,40}?) csomagja átvételre",
+                                        r"nyilvántartott, (.{2,40}?) partnerünk"), text)}
+    place = _place(_first((r"(?:átvételi pont|kézbesítési|átvételi hely) (?:cím)?adat\w*: Név: (.{3,80}?) Cím:",
                            r"átvevőhelyen: (.{3,80}?) Az átvételhez"), text))
     if "Késik" in subject:
         update = out | {"allapot": MA_ERKEZIK, "kesik": True}
@@ -261,6 +268,10 @@ def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | Non
             if eta.date() == when.date():
                 update["ig"] = eta.strftime("%H:%M")
         return update
+    if soon := re.search(r"futárunk (\d{1,2}) percen belül", text):
+        update = out | {"allapot": MA_ERKEZIK, "tol": when.strftime("%H:%M")}
+        eta = when + timedelta(minutes=int(soon[1]))
+        return update | {"ig": eta.strftime("%H:%M") if eta.date() == when.date() else "23:59"}
     if pid and "átvehető" in subject:
         return out | {
             "allapot": ATVEHETO,
@@ -277,6 +288,8 @@ def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | Non
         return out | {"allapot": KEZBESITVE}
     if re.search(r"feldolgozás\w* megkezd", f"{subject} {text[:300]}"):
         return out | {"allapot": UTON, "nap": _day(text, "várhatóan"), "hely": place}
+    if pid and "érkezik átvételi pontra" in subject:
+        return out | {"allapot": UTON, "nap": _day(text, "várhatóan"), "hely": place}
     if pid and "Előzetes értesítés" in subject:  # without a number it stays among the unrecognised ones
         return out | {"allapot": BEJELENTVE, "nap": _day(text, "várhatóan"), "hely": place}
     return _generic(subject, text, when, out) if pid else None
@@ -285,7 +298,8 @@ def _expressone(subject: str, text: str, when: datetime) -> dict[str, Any] | Non
 def _foxpost(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     out = {"id": _first(r"(CLFOX\d{8,})", text),
            "felado": _first((r"értesítünk, hogy (.{2,60}?) által feladott", r"amelyet (.{2,60}?) adott fel",
-                             r"feladó:\s*(.{2,60}?)\s*csomagszám"), text)}
+                             r"feladó:\s*(.{2,60}?)\s*csomagszám", r"csomagodat (?!futár)(.{2,60}?) partnerünk átadta",
+                             r"hogy (.{2,60}?) csomagot adott fel", r"hogy (.{2,60}?) által küldött"), text)}
     if "megérkezett" in subject:
         return out | {
             "allapot": ATVEHETO,
@@ -301,6 +315,18 @@ def _foxpost(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
                       "hely": _first(r"kiszállításra kerül ide:\s*(.{3,80}?)\s*amint átvehető", text)}
     if "Előértesítés" in subject:
         return out | {"allapot": BEJELENTVE}
+    if "átirányít" in subject:  # the locker is full; sent before the parcel is posted, or on its way
+        return out | {"allapot": BEJELENTVE if "még nem adták át" in text else UTON,
+                      "hely": _first(r"következő (?:átvételi pontra|automatába):\s*(.{3,80}?)\.? (?:kézbesítés típusa|automatánk)", text)}
+    if "elindult feléd" in subject:
+        return out | {"allapot": UTON, "hely": _first(r"küldeményed a\(z\) (.{3,80}?) (?:átvételi pontra|FOXPOST automatába)", text)}
+    if "begyűjtöttük" in subject or "felszabaduló helyre várakozik" in subject:
+        return out | {"allapot": UTON}
+    if "személyesen átveheted" in subject:  # the locker is full, a colleague hands it over next to it
+        until = re.search(_DATE + r" \([^)]{3,12}\) \d{1,2}:\d{2} ?[-–] ?" + _TIME, text)
+        return out | {"allapot": ATVEHETO, "kod": _first(r"csomagod kódja:\s*(\d{2,12})", text),
+                      "hely": _first(r"között a\(z\) (.{3,120}?) található", text),
+                      "hatarido": f"{until[1]}-{until[2].zfill(2)}-{until[3].zfill(2)}T{until[4].zfill(5)}" if until else ""}
     if "csomagküldés teljesült" in subject:
         return out | {"allapot": KEZBESITVE}  # without a number, see ParcelBook
     return None
@@ -311,8 +337,12 @@ def _mpl(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
            "felado": _first(r"feladó:\s*(.{2,60}?)\s*(?:csomag|küldemény)azonosító", text)}
     if "kézbesítőnél van" in subject:
         return out | {"allapot": MA_ERKEZIK}
-    if "adtak fel" in subject:
+    if "adtak fel" in subject or subject == "Csomagküldemény":
         return out | {"allapot": BEJELENTVE}
+    if subject == "Online fizetés":  # the customs duty can be paid, the parcel is in the country
+        return out | {"allapot": UTON}
+    if done := re.search(r"\b([A-Z]{2}[A-Z0-9]{8,28}) küldemény kézbesítése sikeresen megtörtént", text):
+        return {"id": done[1], "allapot": KEZBESITVE}
     if "sikeres kézbesítéséről" in subject:
         return out | {"allapot": KEZBESITVE}
     if "megérkezett az országba" in subject:
@@ -325,6 +355,14 @@ def _mpl(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
             "kod": _first(r"nyitókódot:\s*(\d{4,10})", text),
             "hatarido": _deadline(text, "-tól"),
         }
+    if until := re.search(_DATE + r"\.?-ig átvehető az alábbi|átvehető az alábbi helyszínen " + _DATE + r"\.?-ig", text):
+        year, month, day = (int(n) for n in until.groups() if n)
+        return out | {  # a post office or a PostaPont
+            "allapot": ATVEHETO,
+            "hely": _first(r"átvétel helye:\s*(.{3,80}?)\s*átvétel címe", text),
+            "cim": _first(r"átvétel címe:\s*(.{3,80}?)\s*(?:nyitvatartás|a térkép)", text),
+            "hatarido": f"{year}-{month:02}-{day:02}T23:59",
+        }
     return _generic(subject, text, when, out)
 
 
@@ -334,6 +372,18 @@ def _dpd(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
                             subject, text)}
     if "sikeres kézbesítés" in subject:
         return out | {"allapot": KEZBESITVE}
+    if "átvételi lehetőség" in subject:
+        return out | {
+            "allapot": ATVEHETO,
+            "hely": _first(r"csomagautomata címe.*\b(DPD (?:(?!DPD ).){3,60}?)[\s']*\d{14}", text),
+            "cim": _first(r"csomagautomata címe.*?\d{14}\s*(\d{4} .{5,80}?)\s*információk", text),
+            "kod": _first(r"pinkód:\s*(\d{4,10})", text),
+            # until midnight on the day after the mail, then it goes back to the depot
+            "hatarido": f"{(when + timedelta(days=1)).date()}T23:59" if "másnap éjfélig" in text else "",
+        }
+    if "redirected successfully" in subject:
+        return out | {"allapot": UTON, "nap": _day(text, "will be delivered on"),
+                      "felado": _first(r"your parcel from (.{2,60}?) (?:c/o|will be)", text)}
     if "mai kézbesítés" in subject:
         return out | {"allapot": MA_ERKEZIK}
     if "feladás" in subject:
@@ -375,13 +425,13 @@ def _kifli(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
 def _packeta(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     number = re.search(r"\bZ ?(\d{3}) ?(\d{4}) ?(\d{3})\b", text)
     out = {"id": "Z" + "".join(number.groups()) if number else "",
-           "felado": _first((r"\bAz? (.{2,40}?) feladó", r"Webáruház (.{2,40}?) átadta"), text, flags=0)}
+           "felado": _first((r"csomagja feladótól (.{2,40}?) átvételre", r"\bAz? (.{2,40}?) feladó", r"Webáruház (.{2,40}?) átadta"), text, flags=0)}
     if "készen áll" in subject:
         return out | {
             "allapot": ATVEHETO,
-            "hely": _first(r"kézbesítik:\s*(.{3,80}?)\s*mutasd", text),
-            "kod": _first(r"rekesz kinyitásához\s*((?:\d ?){4,8})", text).replace(" ", ""),
-            "hatarido": _deadline(text, "átvehető legkésőbb"),
+            "hely": _first((r"kézbesítik:\s*(.{3,80}?)\s*mutasd", r"átvevőhelyen:\s*(.{3,80}?)\s*az átvételhez"), text),
+            "kod": _first((r"rekesz kinyitásához\s*((?:\d ?){4,8})", r"szükséges jelszó:?\s*([A-Z0-9]{4,10})\b"), text).replace(" ", ""),
+            "hatarido": _deadline(text, "átvehető legkésőbb") or _deadline(text, "legkésőbb az alábbi napon"),
         }
     if "elfogadták a szállításra" in subject:
         return out | {"allapot": UTON}
@@ -462,11 +512,14 @@ def _ups(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
 def _temu(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     """Temu's "out for delivery" can be days early, so it only counts as on the way."""
     out = {"id": _first(r"(PO-[\d-]{10,})", subject), "felado": "Temu"}
+    if "megérkezett az átvevőpontra" in subject:  # Packeta's mail, passed on
+        update = _packeta("készen áll", text, when)
+        return update | {"futar_kod": "packeta"} if update and update["id"] else None
     if re.search(r"rendelésed kézbesítés[eé]?ről", subject, re.I) or (
         "kézbesítették" in text[:300] and not _FAILED.search(text[:300])
     ):
         return out | {"allapot": KEZBESITVE}
-    if re.search(r"kézbesítés alatt|kézbesítésre", subject, re.I):
+    if re.search(r"kézbesítés alatt|kézbesítésre|^rendelés úton|szállítási állapota frissült", subject, re.I):
         return out | {"allapot": UTON}
     return None
 
@@ -475,6 +528,30 @@ def _eurodis(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     # The Hungarian partner delivers it under the same number
     return {"id": _first(r"(?<!\d)(\d{20,26})(?!\d)", text), "allapot": UTON,
             "felado": _first(r"melyet a (.{2,40}?) nev", text)}
+
+
+def _bhs(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    out = {"id": _first(r"csomagszám:?\s*(BHS[\d-]{8,30})", text), "felado": _first(r"feladó:\s*(.{2,60}?)\s*csomagszám", text)}
+    if out["id"] and "mai napon kézbesítjük" in text:
+        return out | {"allapot": MA_ERKEZIK}
+    return _generic(subject, text, when, out) if out["id"] else None
+
+
+def _hdt(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    out = {"id": _first(r"küldemény azonosító:\s*(\d{5,12})", text), "felado": _first(r"feladó:\s*(.{2,40}?)\s*kövesse", text)}
+    if out["id"] and (day := re.search(r"önnek (ma|holnap) küldeménye érkezik", text, re.I)):
+        if day[1].lower() == "ma":
+            return out | {"allapot": MA_ERKEZIK}
+        return out | {"allapot": UTON, "nap": (when + timedelta(days=1)).date().isoformat()}
+    return _generic(subject, text, when, out) if out["id"] else None
+
+
+def _kumi(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    out = {"id": _first(r"küldemény azonosítója:\s*((?:\d ?){8,14})", text).replace(" ", ""),
+           "felado": _first(r"partnerünk \((.{2,60}?)\)", text)}
+    if out["id"] and "Előzetes szállítási információ" in subject:
+        return out | {"allapot": BEJELENTVE}
+    return _generic(subject, text, when, out) if out["id"] else None
 
 
 def _place(text: str) -> str:
@@ -504,6 +581,9 @@ def _foxpost_sent(subject: str, text: str, when: datetime) -> dict[str, Any] | N
         return out | {"allapot": ATVETTE, "cimzett": _first(r"feladott csomagodat (.{2,60}?) sikeresen átvette", text)}
     if "átadásra" in subject:
         return out | {"allapot": UTON}
+    if "feladási kódja" in subject:
+        return out | {"allapot": FELADANDO, "cimzett": _first(r"(.{2,60}?) részére küldendő", subject),
+                      "kod": _first(r"csomagfeladási kódod a következő:\s*(\d{4,12})", text)}
     if re.search(r"csomagfeladás", subject, re.I):
         return out | {"allapot": FELADVA, "cimzett": _first(r"címzett neve:\s*(.{2,60}?)\s*címzett tel", text),
                       "hely": _first(r"célautomata:\s*(.{3,80}?)\s*feladás időpontja", text)}
@@ -548,7 +628,8 @@ def _generic_sent(courier: str, subject: str, text: str) -> dict[str, Any] | Non
     """Keyword based, for the couriers whose mails to the sender are not known word for word."""
     number = re.search(r"\bZ ?(\d{3}) ?(\d{4}) ?(\d{3})\b", f"{subject} {text}") if courier == "packeta" else None
     pid = "Z" + "".join(number.groups()) if number else _first(
-        r"(?:csomag\w*|küldemény\w*|azonosító\w*|nyomkövet\w+)\D{0,20}?\b([A-Z]{0,5}\d{8,26}[A-Z]{0,2})\b", subject, text)
+        (r"küldeményazonosító:?\s*(P(?=\w*\d{6})[A-Z0-9]{10,20})\b",
+         r"(?:csomag\w*|küldemény\w*|azonosító\w*|nyomkövet\w+)\D{0,20}?\b([A-Z]{0,5}\d{8,26}[A-Z]{0,2})\b"), subject, text)
     if not pid:
         return None
     failed = False
@@ -595,7 +676,7 @@ def _generic(subject: str, text: str, when: datetime, known: dict[str, Any] | No
 _RULES = {
     "gls": _gls, "expressone": _expressone, "foxpost": _foxpost, "mpl": _mpl, "dpd": _dpd,
     "packeta": _packeta, "alza": _alza, "gw": _gw, "ups": _ups, "temu": _temu, "eurodis": _eurodis, "kifli": _kifli,
-    "allegro": _allegro,
+    "allegro": _allegro, "bhs": _bhs, "hdt": _hdt, "kumi": _kumi,
 }
 
 
