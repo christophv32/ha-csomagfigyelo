@@ -317,6 +317,32 @@ actions:
       message: "{{ state_attr('sensor.csomagfigyelo_ma_erkezo_csomagok', 'osszefoglalo') }}"
 ```
 
+## Viber-üzenetek és SMS-ek
+
+Ha egy futár Viberen is ír, az üzenetét a `csomagfigyelo.uzenet` művelet dolgozza fel. Ismeri a GLS, a Foxpost, az Express One és a DPD szokásos üzeneteit. A csomagszám nélküli üzenetet a már ismert csomaghoz köti (nyitókód, idősáv, futár alapján). Ha nem egyértelmű, melyikhez tartozik, új csomagként veszi fel.
+
+Az üzenetet a telefonodnak kell átküldenie. **Androidon** a Companion alkalmazásban kapcsold be a **Last notification** szenzort, és az engedélyezési listájára csak a Vibert vedd fel. A szenzor a Viber következő értesítésekor jelenik meg.
+
+```yaml
+alias: Viber a csomagfigyelőnek
+triggers:
+  - trigger: state
+    entity_id: sensor.telefonod_last_notification
+conditions:
+  - "{{ trigger.to_state.attributes.get('package') == 'com.viber.voip' }}"
+  - "{{ trigger.to_state.attributes.get('android.text') | default('', true) | length > 0 }}"
+actions:
+  - action: csomagfigyelo.uzenet
+    data:
+      futar: "{{ trigger.to_state.attributes.get('android.title') or '' }}"
+      szoveg: "{{ trigger.to_state.attributes.get('android.text') }}"
+mode: queued
+```
+
+**iPhone-on** az alkalmazásnak nincs ilyen szenzora. Ott másold ki az üzenetet, és a Fejlesztői eszközök → Műveletek alatt illeszd be a `csomagfigyelo.uzenet` művelet Szöveg mezőjébe.
+
+Az engedélyezett alkalmazás **minden** értesítése eljut a Home Assistantedbe, a magánüzeneteid is, és a szenzor előzményeiben is megmaradnak. Ha ezt nem szeretnéd, zárd ki a szenzort a `recorder:` beállításnál.
+
 ## Entitások és műveletek
 
 | Entitás | Tartalom |
@@ -327,12 +353,12 @@ actions:
 | `sensor.csomagfigyelo_feladott_csomagok` | amit te adtál fel, és még nem vették át |
 | `binary_sensor.csomagfigyelo_ma_jon_csomag` | be, ha ma futárt vársz |
 
-Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`, `csomagfigyelo.regi_levelek` (`napok`: 1–30).
+Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`, `csomagfigyelo.regi_levelek` (`napok`: 1–30), `csomagfigyelo.uzenet` (`szoveg`, `futar`, `postafiok`).
 
 ## Adatvédelem
 
 - A leveleid feldolgozása **teljes egészében a saját Home Assistantedben** történik. Az integráció semmit nem küld ki, és nem kérdezi le a futárok oldalait. Microsoft 365-nél közvetlenül a Microsofttól kéri le a leveleidet, köztes szolgáltatás nélkül.
-- A levelek szövegét az integráció nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A kipipált csomagnak csak a számát és a futárját őrzi meg további 21 napig, hogy egy újraolvasott levél ne hozza vissza. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem. A már feldolgozott levelekről nagyjából fél napig egy ujjlenyomatot és az idejüket jegyzi meg, hogy egyiket se dolgozza fel kétszer. A futároktól jött, de fel nem ismert levelekből 30 napig a futárt, az időpontot és a tárgy vázlatát őrzi meg: abból csak a szokásos szavak (például „csomag”, „úton”) maradnak meg, a többi helyén … vagy # áll. Ha egy csomagról csak a kézbesítés után értesül, annak a számát és a futárját is 21 napig jegyzi meg.
+- A levelek szövegét az integráció nem tárolja. A csomagokból a feladót, a csomagszámot, az időpontot, az automata helyét és a nyitókódot jegyzi meg helyben, a csomag lezárásáig. A kipipált csomagnak csak a számát és a futárját őrzi meg további 21 napig, hogy egy újraolvasott levél ne hozza vissza. A nevedet, a lakcímedet és a telefonszámodat nem. Feladott csomagnál a termék nevét, a feladókódot, a célautomatát és Foxpostnál a címzett nevét is megjegyzi, hogy meg tudd különböztetni őket. A címzett lakcímét és telefonszámát nem. A már feldolgozott levelekről nagyjából fél napig egy ujjlenyomatot és az idejüket jegyzi meg, hogy egyiket se dolgozza fel kétszer. A Viber-üzenetek szövegét sem tárolja, csak az ujjlenyomatukat, legalább 14 napig. A futároktól jött, de fel nem ismert levelekből 30 napig a futárt, az időpontot és a tárgy vázlatát őrzi meg: abból csak a szokásos szavak (például „csomag”, „úton”) maradnak meg, a többi helyén … vagy # áll. Ha egy csomagról csak a kézbesítés után értesül, annak a számát és a futárját is 21 napig jegyzi meg.
 - A csomaglista nem kerül be az előzmények adatbázisába, az események viszont igen: a Home Assistant alapból 10 napig megőrzi őket. Az IMAP integráció `imap_content` eseményében a levél szövege is benne van, a csomagfigyelő eseményeiben a címzett neve és bekapcsolt kódoknál a nyitókód. Ha ezt nem szeretnéd, vedd fel a `configuration.yaml` fájlba (ha már van `recorder:` szakaszod, abba), és indítsd újra a Home Assistantet. Az automatizmusaid ettől ugyanúgy működnek.
 
   ```yaml
