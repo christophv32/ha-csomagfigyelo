@@ -180,6 +180,24 @@
           "description": "Ennyi napra visszamenőleg."
         }
       }
+    },
+    "uzenet": {
+      "name": "Futár üzenete",
+      "description": "Feldolgozza egy futár Viber-üzenetét vagy SMS-ét, amelyet a telefonod küldött át.",
+      "fields": {
+        "szoveg": {
+          "name": "Szöveg",
+          "description": "Az üzenet teljes szövege."
+        },
+        "futar": {
+          "name": "Futár",
+          "description": "Az üzenet feladója, például GLS Hungary. Ha üres, a szövegből próbálja kitalálni."
+        },
+        "postafiok": {
+          "name": "Postafiók",
+          "description": "Kinek a csomagja. Csak akkor kell, ha több postafiókot figyelsz."
+        }
+      }
     }
   }
 }

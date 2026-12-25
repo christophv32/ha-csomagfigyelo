@@ -45,6 +45,8 @@ class ParcelBook:
         mailbox = update.pop("postafiok", "")
         courier = update["futar_kod"]
         sent = update.get("irany") == SENT
+        if pid and not sent:
+            self._name_message_parcel(pid, update)
         rank = RANK_SENT if sent else RANK
         guessed = not pid
         if guessed and not (pid := self._guess_sent(update, mailbox) if sent else self._guess(update, mailbox)):
@@ -105,6 +107,42 @@ class ParcelBook:
         parcel["frissitve"] = stamp
         changed = {k: parcel.get(k) for k in before} != before
         return parcel if changed else None
+
+    def apply_message(self, update: dict[str, Any], when: datetime) -> dict[str, Any] | None:
+        """Merge the update of a Viber message. Without a number it belongs to the parcel that it fits."""
+        if update["id"] or update["allapot"] not in (ATVEHETO, MA_ERKEZIK):
+            return self.apply(update, when)
+        if pid := self._parcel_of_message(update):
+            return self.apply(update | {"id": pid, "futar_kod": self.parcels[pid]["futar_kod"]}, when)
+        pid = f"{update['futar_kod']}-uzenet-{when:%Y%m%d%H%M%S%f}"
+        parcel = self.apply(update | {"id": pid}, when)
+        self.parcels[pid]["uzenetbol"] = True  # until a mail tells its number
+        return parcel
+
+    def _parcel_of_message(self, update: dict[str, Any]) -> str:
+        """The parcel with the same code or time window, or else the only one that it can be about."""
+        possible = [
+            p for p in self.parcels.values()
+            if p.get("irany") != SENT and not p.get("rejtve") and p["allapot"] not in DONE
+            and p.get("futar_kod") in _same_network(update["futar_kod"]) and _may_be_of(p, update.get("postafiok", ""))
+        ]
+        if same := [p for p in possible if _same_news(p, update)]:
+            return same[0]["id"]
+        possible = [
+            p for p in possible
+            if RANK[p["allapot"]] < RANK[update["allapot"]] and _alike(p, update, "hely") and _alike(p, update, "felado")
+            and not (update.get("nap") and p.get("nap", "") > update["nap"])
+        ]
+        return possible[0]["id"] if len(possible) == 1 else ""
+
+    def _name_message_parcel(self, pid: str, update: dict[str, Any]) -> None:
+        """A mail came about a parcel that was known only from a message: now it has a number."""
+        for key, p in list(self.parcels.items()):
+            if p.get("uzenetbol") and key != pid and p["futar_kod"] in _same_network(update["futar_kod"]) and _same_news(p, update):
+                del self.parcels[key]
+                if pid not in self.parcels:
+                    p.pop("uzenetbol")
+                    self.parcels[pid] = p | {"id": pid, "futar_kod": update["futar_kod"]}
 
     def can_place(self, update: dict[str, Any], mailbox: str = "") -> bool:
         """Whether it is known which parcel the mail is about."""
@@ -243,6 +281,26 @@ class ParcelBook:
 def _may_be_of(parcel: dict[str, Any], mailbox: str) -> bool:
     known = parcel.get("postafiokok")
     return not known or not mailbox or mailbox in known
+
+
+def _same_network(courier: str) -> tuple[str, ...]:
+    """Foxpost writes about the parcels of Packeta, too."""
+    return ("foxpost", "packeta") if courier in ("foxpost", "packeta") else (courier,)
+
+
+def _same_news(parcel: dict[str, Any], update: dict[str, Any]) -> bool:
+    if parcel["allapot"] != update["allapot"]:
+        return False
+    if update["allapot"] == ATVEHETO:
+        return bool(update.get("kod")) and parcel.get("kod") == update["kod"]
+    return (update["allapot"] == MA_ERKEZIK and bool(update.get("tol")) and _alike(parcel, update, "felado")
+            and all(parcel.get(k) == update.get(k) for k in ("nap", "tol", "ig")))
+
+
+def _alike(parcel: dict[str, Any], update: dict[str, Any], field: str) -> bool:
+    """The same, or not known. The messages often have a shorter name."""
+    a, b = ("".join(c for c in d.get(field, "").lower() if c.isalnum()) for d in (parcel, update))
+    return a in b or b in a
 
 
 def _taken_off(parcel: dict[str, Any], stamp: str, early: str = "") -> dict[str, Any]:
