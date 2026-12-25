@@ -68,6 +68,10 @@ MAILS = {
         "Csomagját legkésőbb az alábbi időpontig veheti át: 2027-01-18 14:31:43 Az átvételi pont adatai: Cím: Nyitvatartás: "
         "ExoBox - Budapest, Minta tér 1. - Mintabolt Budapest Minta tér 1. 1111 Hétfő: 00:00-23:59 Kedd: 00:00-23:59 "
         "http://tracking.expressone.hu/"),
+    "eo_box_done": ("ertesitesek@allegromail.com", "Küldemény kézbesítve",
+        "Tisztelt Minta Mária! Allegro International Marketplace által 158000000000000000000002 (Ref. nr.: A000B1CDE2) számon feladott "
+        "küldemény 2027-01-15 20:07:00 időpontban átadásra került. Bővebb kézbesítési információ a következő linken érhető el: "
+        "http://tracking.expressone.hu/ Kérjük, töltse ki a mellékelt minőségbiztosítási kérdőívünket."),
     "eo_home_depot": ("ertesites@expressone.hu", "Express One értesítő 2027.01.14.",
         "Értesítjük, hogy a(z) Minta Áruház partnerünk küldeményének feldolgozását megkezdtük, várhatóan 2027-01-15 napon kézbesítjük. "
         "158000000000000000000001 Kézbesítési adatok: Név: Minta Mária Cím: Budapest Minta utca 2. 1111"),
