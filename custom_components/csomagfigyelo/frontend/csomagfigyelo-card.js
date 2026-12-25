@@ -5,7 +5,7 @@ const COURIER = {
   mpl: ["MPL", "#00856f", "#fff"], dpd: ["DPD", "#dc0032", "#fff"], packeta: ["PKT", "#ba1b02", "#fff"],
   alza: ["ALZ", "#5a9e1f", "#fff"], gw: ["GW", "#f39200", "#1d1d1b"], ups: ["UPS", "#5b3a1e", "#ffb500"],
   temu: ["TEM", "#fb7701", "#fff"], eurodis: ["EUR", "#0a4f9e", "#fff"], sameday: ["SMD", "#d0112b", "#fff"],
-  dhl: ["DHL", "#ffcc00", "#d40511"], fedex: ["FDX", "#4d148c", "#ff6200"], kifli: ["KIF", "#6da305", "#fff"], vinted: ["VIN", "#007782", "#fff"], allegro: ["ALG", "#ff5a00", "#fff"],
+  dhl: ["DHL", "#ffcc00", "#d40511"], fedex: ["FDX", "#4d148c", "#ff6200"], bhs: ["BHS", "#1f3a6e", "#fff"], hdt: ["HDT", "#37474f", "#fff"], kumi: ["KUM", "#2e7d5b", "#fff"], kifli: ["KIF", "#6da305", "#fff"], vinted: ["VIN", "#007782", "#fff"], allegro: ["ALG", "#ff5a00", "#fff"],
 };
 const STEP = { bejelentve: 1, uton: 2, ma_erkezik: 3, atveheto: 4, kezbesitve: 4,
   feladando: 0, feladva: 1, uton_ki: 2, atvetelre_var: 3, atvette: 4 };
