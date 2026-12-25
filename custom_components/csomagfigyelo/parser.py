@@ -49,6 +49,7 @@ COURIERS: dict[str, dict[str, Any]] = {
     "hdt": {"name": "Home Delivery Team", "domains": ("homedt.hu",),
             "track": "https://www.homedt.hu/track?track_number={id}"},
     "kumi": {"name": "Kumi Futár", "domains": ("kumifutar.hu",), "track": ""},
+    "cssprint": {"name": "CS-SPRINT", "domains": ("cs-sprint.hu",), "track": ""},
     # groceries with their own drivers
     "kifli": {"name": "Kifli.hu", "domains": ("kifli.hu",), "track": ""},
     # not a courier, but it writes to the seller about every step
@@ -474,13 +475,20 @@ def _passed_on(text: str) -> str | None:
 
 
 def _alza(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
-    """AlzaBox only: home deliveries are announced by the courier itself."""
+    """AlzaBox and Alza's own shops: home deliveries are announced by the courier itself."""
     out = {"id": _first(r"(?<!\d)(\d{9,11})(?!\d)", subject), "felado": "Alza.hu"}
-    if subject.startswith("Vedd át") and "AlzaBox" in text:
+    if "késve érkezik" in subject and "az átvételre" in text:
+        return out | {"allapot": UTON, "nap": _day(text, "várható időpontja legkésőbb")}
+    if subject.startswith("Vedd át") or re.search(r"utolsó nap, amikor|átvételének meghosszabbítása", subject):
+        box = _first((r"megérkezett a\(z\)\s*(.{3,80}?)\s*AlzaBoxba", r"\bvár(?: rád)? itt: AlzaBox - (.{3,80}?)\s*,",
+                      r"\bitt vár rád: AlzaBox - (.{3,80}?)\s*,"), text)
+        shop = _first(r"készen áll az átvételre (.{3,80}?) üzletünkben", text)
+        if not box and not shop:
+            return None
         update = out | {
             "allapot": ATVEHETO,
-            "hely": "AlzaBox " + _first(r"megérkezett a\(z\)\s*(.{3,80}?)\s*AlzaBoxba", text),
-            "cim": _first(r"melynek címe:\s*(.{3,80}?)\s*\.?\s*(?:\(|térkép)", text),
+            "hely": f"AlzaBox {box}" if box else shop,
+            "cim": _first(r"\b(?:címe|cím):\s*(.{3,80}?)\s*\.?\s*(?:\(|térkép)", text),
             "kod": _first(r"határideje\s*(\d{3} ?\d{3})\b", text).replace(" ", ""),
         }
         if until := re.search(r"\b(\d{1,2})\.(\d{1,2})\.\s*" + _TIME, text):
@@ -534,15 +542,27 @@ def _bhs(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
     out = {"id": _first(r"csomagszám:?\s*(BHS[\d-]{8,30})", text), "felado": _first(r"feladó:\s*(.{2,60}?)\s*csomagszám", text)}
     if out["id"] and "mai napon kézbesítjük" in text:
         return out | {"allapot": MA_ERKEZIK}
+    if out["id"] and "készített össze" in text:
+        return out | {"allapot": BEJELENTVE, "nap": _day(text, "tervezett kézbesítés")}
+    return _generic(subject, text, when, out) if out["id"] else None
+
+
+def _cssprint(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
+    out = {"id": _first(r"\b(CSK\d{6,12})\b", text, subject),
+           "felado": _first(r"megbízó cégnév:\s*(.{2,60}?)\s*(?:\d{3,8}\s*)?árufelvétel várható", text)}
+    if out["id"] and "árufelvétel megrendelve" in text:
+        return out | {"allapot": BEJELENTVE}
     return _generic(subject, text, when, out) if out["id"] else None
 
 
 def _hdt(subject: str, text: str, when: datetime) -> dict[str, Any] | None:
-    out = {"id": _first(r"küldemény azonosító:\s*(\d{5,12})", text), "felado": _first(r"feladó:\s*(.{2,40}?)\s*kövesse", text)}
+    out = {"id": _first(r"küldemény azonosító:\s*(\d{5,12})", text), "felado": _first(r"feladó:\s*(.{2,40}?)\s*(?:kövesse|megrendelés adatai)", text)}
     if out["id"] and (day := re.search(r"önnek (ma|holnap) küldeménye érkezik", text, re.I)):
         if day[1].lower() == "ma":
             return out | {"allapot": MA_ERKEZIK}
         return out | {"allapot": UTON, "nap": (when + timedelta(days=1)).date().isoformat()}
+    if out["id"] and "küldeményküldés" in subject:
+        return out | {"allapot": BEJELENTVE}
     return _generic(subject, text, when, out) if out["id"] else None
 
 
@@ -676,7 +696,7 @@ def _generic(subject: str, text: str, when: datetime, known: dict[str, Any] | No
 _RULES = {
     "gls": _gls, "expressone": _expressone, "foxpost": _foxpost, "mpl": _mpl, "dpd": _dpd,
     "packeta": _packeta, "alza": _alza, "gw": _gw, "ups": _ups, "temu": _temu, "eurodis": _eurodis, "kifli": _kifli,
-    "allegro": _allegro, "bhs": _bhs, "hdt": _hdt, "kumi": _kumi,
+    "allegro": _allegro, "bhs": _bhs, "cssprint": _cssprint, "hdt": _hdt, "kumi": _kumi,
 }
 
 
