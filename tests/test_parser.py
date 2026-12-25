@@ -80,7 +80,7 @@ def test_recognised(name, expected):
     assert update == expected
 
 
-@pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "stranger", "fake", "kifli_credit", "kifli_news",
+@pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "alza_sent", "stranger", "fake", "kifli_credit", "kifli_news",
                                   "allegro_bought", "allegro_seller", "allegro_news", "eo_no_number",
                                   "eo_announced_no_number"])
 def test_ignored(name):
@@ -486,6 +486,8 @@ def test_mail_without_number_finds_the_parcel_of_its_own_mailbox():
 
 
 FOX, EO, BOX = "CLFOX100000000000001", "158000000000000000000001", "ExoBox - Budapest, Minta tér 1. - Mintabolt"
+ALZA = {"id": "1000000001", "felado": "Alza.hu", "allapot": "atveheto", "hely": "AlzaBox Budapest - Minta u. (Bolt)",
+        "cim": "Minta u. 20, Budapest", "kod": "001234"}
 
 
 @pytest.mark.parametrize(("name", "expected"), [
@@ -518,6 +520,14 @@ FOX, EO, BOX = "CLFOX100000000000001", "158000000000000000000001", "ExoBox - Bud
     ("temu_moving", {"id": "PO-090-10000000000000001", "felado": "Temu", "allapot": "uton"}),
     ("bhs_today", {"id": "BHS202701150000000001-1", "felado": "MINTA KFT", "allapot": "ma_erkezik", "nap": TODAY, "tol": "08:00", "ig": "17:00"}),
     ("hdt_tomorrow", {"id": "1000001", "felado": "Minta Telekom", "allapot": "uton", "nap": "2027-01-16"}),
+    ("alza_late", {"id": "1000000001", "felado": "Alza.hu", "allapot": "uton", "nap": "2027-01-16"}),
+    ("alza_last_day", ALZA | {"hatarido": "2027-01-17T23:59"}),
+    ("alza_extended", ALZA | {"hatarido": "2027-01-19T23:59"}),
+    ("alza_shop", {"id": "1000000002", "felado": "Alza.hu", "allapot": "atveheto", "hely": "Alza.hu Budapest - bemutatóterem",
+                   "cim": "Minta krt. 5, Budapest", "kod": "123456", "hatarido": "2027-01-16T20:15"}),
+    ("bhs_announced", {"id": "BHS202701150000000001-1", "felado": "MINTA KFT", "allapot": "bejelentve", "nap": "2027-01-16"}),
+    ("hdt_announced", {"id": "1000001", "felado": "Minta Telekom", "allapot": "bejelentve"}),
+    ("sprint_pickup", {"id": "CSK00000001", "felado": "Minta E.V", "allapot": "bejelentve", "utanvet": 12990}),
     ("kumi_announced", {"id": "00001000001", "felado": "Minta Kft", "allapot": "bejelentve", "utanvet": 80770}),
 ])
 def test_recognised_more(name, expected):
@@ -552,3 +562,13 @@ def test_redirected_to_another_day():
     book.apply(parse("dpd_redirected"), NOW + timedelta(hours=1))
     (item,) = book.items(NOW + timedelta(hours=1))
     assert (item["allapot"], item["nap"], item["idoablak"]) == ("uton", "2027-01-18", "")
+
+
+def test_extended_pickup_stays_on_the_list():
+    book = ParcelBook()
+    for days, name in enumerate(("alza_late", "alza_ready", "alza_last_day", "alza_extended")):
+        book.apply(parse(name), NOW + timedelta(days=days / 2))
+    later = NOW + timedelta(days=3)  # after the first deadline
+    book.prune(later)
+    (item,) = book.items(later)
+    assert (item["allapot"], item["hatarido"]) == ("atveheto", "2027-01-19T23:59")
