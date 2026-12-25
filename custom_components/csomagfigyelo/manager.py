@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from functools import partial
+import hashlib
 import logging
 from typing import Any
 
@@ -32,12 +33,13 @@ from .const import (
     ISSUE_UNREADABLE,
 )
 from .old_mails import async_fetch_old_mails
-from .parser import MA_ERKEZIK, SENT, address_of, names_a_courier, parse_mail, unrecognised_courier
+from .parser import MA_ERKEZIK, SENT, address_of, message_courier, names_a_courier, parse_mail, parse_message, unrecognised_courier
 
 _LOGGER = logging.getLogger(__name__)
 
 KEEP_UNRECOGNISED = timedelta(days=30)  # as far as the old mails can be read
 MAX_UNRECOGNISED = 50  # for each courier
+KEEP_MESSAGES = timedelta(days=14)
 
 
 class ParcelManager:
@@ -59,6 +61,7 @@ class ParcelManager:
         self.catch_up: CatchUp | None = None
         # by courier and fingerprint: the time and the outlined subject of the mails that could not be understood
         self.unrecognised: dict[str, dict[str, dict[str, str]]] = {}
+        self.messages: dict[str, str] = {}  # fingerprint and time of the Viber messages
         self._m365_error_since: datetime | None = None
         self.book = ParcelBook()
         self.items: list[dict[str, Any]] = []
@@ -76,6 +79,7 @@ class ParcelManager:
             self.hass, self.entry, self._accounts, data.get("imap") or {}, self._process_missed, self._save, self._tell_unreadable
         )
         self.unrecognised = data.get("ismeretlen") or {}
+        self.messages = data.get("uzenetek") or {}
         self._save()
         self._refresh()
         self.entry.async_on_unload(self.hass.bus.async_listen(EVENT_IMAP, self.async_handle_mail))
@@ -194,6 +198,7 @@ class ParcelManager:
             "m365": self.m365_state,
             "imap": self.catch_up.state if self.catch_up else {},
             "ismeretlen": self.unrecognised,
+            "uzenetek": self.messages,
         }
 
     @callback
@@ -237,6 +242,31 @@ class ParcelManager:
         if parcel is not None and notify:
             self._announce(parcel, when)
         return known
+
+    @callback
+    def async_message(self, sender: str, text: str, mailbox: str = "") -> bool:
+        """A Viber message or SMS, passed on by the phone. Returns whether it is about a parcel."""
+        now = dt_util.now()
+        update = parse_message(sender, text, now)
+        if update is None:
+            if courier := message_courier(sender, text):
+                _LOGGER.info("A message from %s could not be recognised", courier)
+            return False
+        # phones report the same notification more than once, also when the parcel is already off the list
+        key = hashlib.sha256(f"{update['futar_kod']} {' '.join(text.split())}".encode()).hexdigest()[:16]
+        oldest = (now - KEEP_MESSAGES).isoformat()
+        self.messages = {k: seen for k, seen in self.messages.items() if seen >= oldest}
+        if key in self.messages:
+            return True
+        self.messages[key] = now.isoformat()
+        if not mailbox and len(self.mailboxes) == 1:
+            mailbox = self.mailboxes[0]
+        parcel = self.book.apply_message(update | {"postafiok": mailbox}, now)
+        self._save()
+        self._refresh()
+        if parcel is not None:
+            self._announce(parcel, now)
+        return True
 
     @callback
     def _process_missed(self, mails: list[Mail], account: ConfigEntry) -> None:

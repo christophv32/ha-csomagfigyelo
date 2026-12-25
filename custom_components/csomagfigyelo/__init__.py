@@ -21,7 +21,7 @@ from homeassistant.helpers.typing import ConfigType
 from .application_credentials import tenant_context
 from .card import async_add_card, async_remove_card
 from .config_flow import setup_imap, uses_old_template
-from .const import CARD_URL, CONF_ACCOUNT_NAME, CONF_TENANT, DOMAIN, EVENT_IMAP, SERVICE_OLD_MAILS, SERVICE_RECEIVED, SERVICE_TEST, VERSION
+from .const import CARD_URL, CONF_ACCOUNT_NAME, CONF_TENANT, DOMAIN, EVENT_IMAP, SERVICE_MESSAGE, SERVICE_OLD_MAILS, SERVICE_RECEIVED, SERVICE_TEST, VERSION
 from .m365 import M365Mailbox
 from .manager import ParcelManager
 
@@ -71,6 +71,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         )
         return result if call.return_response else None
 
+    async def message(call: ServiceCall) -> ServiceResponse:
+        known = _manager(hass).async_message(call.data["futar"] or "", call.data["szoveg"], call.data["postafiok"])
+        return {"felismert": known} if call.return_response else None
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_MESSAGE, message,
+        vol.Schema({
+            vol.Required("szoveg"): cv.string,
+            vol.Optional("futar", default=""): vol.Any(None, cv.string),
+            vol.Optional("postafiok", default=""): cv.string,
+        }),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_OLD_MAILS, old_mails,
         vol.Schema({vol.Optional("napok", default=14): vol.All(vol.Coerce(int), vol.Range(min=1, max=30))}),

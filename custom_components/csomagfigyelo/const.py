@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "csomagfigyelo"
-VERSION = "0.8.1"
+VERSION = "0.9.0"
 
 CONF_IMAP_ENTRIES = "imap_entries"
 CONF_SETUP_IMAP = "setup_imap"
@@ -23,6 +23,7 @@ CARD_URL = f"/{DOMAIN}/csomagfigyelo-card.js"
 SERVICE_RECEIVED = "atvettem"
 SERVICE_TEST = "teszt"
 SERVICE_OLD_MAILS = "regi_levelek"
+SERVICE_MESSAGE = "uzenet"
 
 ISSUE_MISSING_IMAP = "missing_imap"
 ISSUE_UNKNOWN_FORWARDER = "unknown_forwarder"

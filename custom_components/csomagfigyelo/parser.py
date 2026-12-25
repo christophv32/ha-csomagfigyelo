@@ -744,3 +744,62 @@ def parse_mail(
             update["utanvet"] = amount
     update.setdefault("futar_kod", courier)
     return {k: v for k, v in update.items() if v not in ("", None) or k == "id"}
+
+
+# Viber (and SMS): short messages with the name of the courier instead of an address
+_MESSAGE_FROM = (
+    ("gls", r"\bGLS\b"), ("foxpost", r"\bfox ?post\b"), ("expressone", r"\bexpress ?one\b|\beone\.hu\b"), ("dpd", r"\bDPD\b"),
+    ("packeta", r"\bpacketa\b"), ("mpl", r"\bMPL\b|magyar posta"),
+)
+_MESSAGE_ID = {
+    "gls": r"csomagszám:?\s*(\d{8,14})\b|\b(\d{8,14}) számú csomag", "foxpost": r"\b(CLFOX\d{8,})\b",
+    "expressone": r"(?<!\d)(\d{20,26})(?!\d)", "dpd": r"(?<!\d)(\d{14})(?!\d)",
+    "packeta": r"\b(Z ?\d{3} ?\d{4} ?\d{3})\b", "mpl": r"\b(P[A-Z0-9]{2}[A-Z0-9]\d{8,9})\b",
+}
+_UNTIL = re.compile(r"(\d{4})[:.\-](\d{1,2})[:.\-](\d{1,2})\.?(?:\s+" + _TIME + r")?\s*-ig", re.I)
+
+
+def message_courier(sender: str, text: str) -> str:
+    """Courier key from the name of the sender; without that, from the signature."""
+    for part in (sender or "", text or ""):
+        found = [(match.start(), key) for key, pattern in _MESSAGE_FROM if (match := re.search(pattern, part, re.I))]
+        if found:
+            return min(found)[1]
+        if part is sender and part.strip():
+            return ""  # somebody else, who may write about a courier
+    return ""
+
+
+def parse_message(sender: str, text: str, when: datetime) -> dict[str, Any] | None:
+    """Update from a Viber message, or None. Many of them have no parcel number, see ParcelBook.apply_message."""
+    courier = message_courier(sender, text)
+    text = clean_text(text)
+    if not courier or _SENT.search(text[:300]):
+        return None
+    number = re.search(_MESSAGE_ID[courier], text)
+    pid = next(g for g in number.groups() if g).replace(" ", "") if number else ""
+    out: dict[str, Any] = {"id": pid, "futar_kod": courier}
+    code = _first(r"nyitókód:?\s*(\d{4,12})\b", text)
+    until = _UNTIL.search(text)
+    today = re.search(r"\bma (?:(.{2,40}?) csomag érkezik:?|csomagot|kézbesítjük|érkezik:?)?\s*" + _TIME + r"\s*[-–]\s*" + _TIME, text, re.I)
+    if code and until:
+        out |= {
+            "allapot": ATVEHETO, "kod": code,
+            "hatarido": f"{until[1]}-{until[2].zfill(2)}-{until[3].zfill(2)}T{(until[4] or '23:59').zfill(5)}",
+            "hely": _first((r"megérkezett a kiválasztott (.{3,80}?): ", r"csomagod érkezett (.{3,80}?) automatába"), text),
+            "cim": _first(r"megérkezett a kiválasztott .{3,80}?: (.{5,80}?), ahol", text),
+            "felado": _first(r"(?:^|, )([^,]{2,60}?) csomagod megérkezett", text),
+        }
+    elif today:
+        out |= {"allapot": MA_ERKEZIK, "nap": when.date().isoformat(), "tol": today[2].zfill(5), "ig": today[3].zfill(5), "felado": today[1] or ""}
+    elif pid and "nemzetközi csomagot kézbesítjük" in text:
+        out["allapot"] = BEJELENTVE
+    elif not pid or not (update := _generic("", text, when, out)):
+        return None
+    else:
+        out = update
+        if out["allapot"] == MA_ERKEZIK:
+            out["nap"] = when.date().isoformat()
+    if (cod := _COD.search(text)) and (amount := int(re.sub(r"\D", "", cod[1]))):
+        out["utanvet"] = amount
+    return {k: v for k, v in out.items() if v not in ("", None) or k == "id"}

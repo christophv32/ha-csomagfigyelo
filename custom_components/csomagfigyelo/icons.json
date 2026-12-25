@@ -1,6 +1,7 @@
 {
   "services": {
     "atvettem": { "service": "mdi:package-variant-closed-check" },
+    "uzenet": { "service": "mdi:message-text" },
     "teszt": { "service": "mdi:test-tube" }
   }
 }
