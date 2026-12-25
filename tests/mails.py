@@ -219,6 +219,34 @@ MAILS = {
     "alza_ready": ("segito@alza.hu", "Vedd át 1000000001 sz. megrendelésed",
         "1000000001 sz. megrendelésed megérkezett a(z) Budapest - Minta u. (Bolt) AlzaBoxba, melynek címe: Minta u. 20, Budapest. "
         "(térkép) Az átvétel határideje 001 234 2790,00 Ft Vasárnap 01.17. 23:59"),
+    "alza_late": ("segito@alza.hu", "1000000001 sz. megrendelésed késve érkezik",
+        "A számú megrendelésedet átadtuk a szállítónak. Megrendelés 1000000001 Elnézésedet kérjük a késésért Kedves Vásárlónk! A rendelésed már "
+        "úton van. Nagyon sajnáljuk, de a rendelésed nem lesz időben előkészítve az átvételre. A kézbesítés várható időpontja legkésőbb: "
+        "2027.01.16. 12:00"),
+    "alza_last_day": ("segito@alza.hu", "A mai az utolsó nap, amikor 1000000001 sz. megrendelésed átveheted.",
+        "Megrendelés 1000000001 Ne feledd el átvenni a megrendelésed 1000000001 sz. megrendelésed már rád vár itt: AlzaBox - Budapest - "
+        "Minta u. (Bolt), a cím: Minta u. 20, Budapest (térkép/navigáció), ám csak a következő időpontig: vasárnap 01.17. 23:59. Kód az "
+        "átvételhez A fizetendő összeg Az átvétel határideje 001 234 2790,00 Ft Vasárnap 01.17. 23:59"),
+    "alza_extended": ("segito@alza.hu", "A(z) 1000000001 sz. megrendelés átvételének meghosszabbítása",
+        "Megrendelés 1000000001 Az átvételi időt meghosszabbítottuk Kedves Vásárlónk! Ezúton megerősítjük, hogy 1000000001 sz. megrendelésed "
+        "átvételi határidejét meghosszabbítottuk. A megrendelés itt vár rád: AlzaBox - Budapest - Minta u. (Bolt), cím: Minta u. 20, Budapest "
+        "(térkép/navigáció). Kód az átvételhez A fizetendő összeg Az átvétel határideje 001 234 2790,00 Ft Kedd 01.19. 23:59"),
+    "alza_shop": ("segito@alza.hu", "Vedd át 1000000002 sz. megrendelésed",
+        "Megrendelés 1000000002 A megrendelésed átvételre kész 1000000002 megrendelésed készen áll az átvételre Alza.hu Budapest - bemutatóterem "
+        "üzletünkben, melynek címe: Minta krt. 5, Budapest. (térkép/navigáció) Nyitvatartási idő: Hé-Va 8-21|12.24-26. zárva Az átvételhez "
+        "szükséges kód Fizetendő összeg Az átvétel határideje 123456 114990 Ft szombat 2027.01.16. 20:15"),
+    "alza_sent": ("segito@alza.hu", "1000000003 sz. megrendelésed épp most küldtük el.",
+        "A 1000000003 számú megrendelésedet átadtuk a szállítónak, amely a következő időpontban fogja kézbesíteni azt: 2027.01.16."),
+    "bhs_announced": ("swh_noreply@bhstrans.hu", "BHS Express - csomag értesítő",
+        "Tisztelt MINTA MÁRIA! Értesítjük, hogy partnerünk csomago(ka)t rögzített és készített össze az ön részére. A csomag(ok) kézbesítési "
+        "idejéről értesítést küldünk. Feladó: MINTA KFT. Csomagszám: [ BHS202701150000000001-1 ](https://bhs.example) Utánvét összege: 0 HUF "
+        "Fizetési opció: Tervezett kézbesítés: 2027.01.16. (Amennyiben partnerünk a mai napon átadja részünkre a csomago(ka)t.)"),
+    "hdt_announced": ("noreply@homedt.hu", "HDT küldeményküldés - értesítés",
+        "Tisztelt Ügyfelünk!<br><br> Kövesse nyomon küldeményét a HDT App-ban vagy az alábbi internetes oldalon: HDT nyomonkövetés<br><br>"
+        "Feladó: Minta Telekom<br>Megrendelés adatai: <br> Küldemény azonosító: 1000001 <br>Feladó neve: Minta Mária"),
+    "sprint_pickup": ("info@cs-sprint.hu", "CS-SPRINT Árufelvétel (CSK00000001)",
+        "Tisztelt Ügyfelünk! Az árufelvétel megrendelve. *A küldemény adatai:* | Fuvarlevélszám: | *CSK00000001* | Fizetendő utánvét összege: | "
+        "*12 990 Ft* | Árufelvétel helye: | *Minta E.V.* | Megbízó cégnév: | *Minta E.V. [00001]* | Árufelvétel várható ideje: | 2027-01-16"),
     "alza_order": ("segito@alza.hu", "Már dolgozunk rajta. / 1000000001 sz. megr.", "Megrendelés 1000000001"),
     "gw_today": ("noreply.hungary@gw-world.com", "Gebrüder Weiss küldemény információ",
         "A(z) www.minta.hu partnerünk megbízásából 700000001 sz. küldemény a mai napon kerül kiszállításra."),
