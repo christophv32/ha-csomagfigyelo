@@ -28,6 +28,7 @@ def parse(name, when=NOW):
                         "hely": "GLS Automata Minta Market, Minta tér 1. 1111 Budapest"}),
         ("gls_survey", {"id": "1234567890", "allapot": "kezbesitve"}),
         ("eo_processing", {"id": "158000000000000000000001", "felado": "Minta Áruház", "allapot": "uton", "nap": "2027-01-16"}),
+        ("eo_announced", {"id": "158000000000000000000001", "felado": "Minta Áruház", "allapot": "bejelentve"}),
         ("eo_today", {"id": "158000000000000000000001", "felado": "Minta Áruház", "allapot": "ma_erkezik", "nap": TODAY, "tol": "13:22", "ig": "15:22"}),
         ("eo_late", {"id": "158000000000000000000001", "allapot": "ma_erkezik", "nap": TODAY, "kesik": True, "ig": "15:50"}),
         ("eo_done", {"id": "158000000000000000000001", "felado": "Minta Áruház", "allapot": "kezbesitve"}),
@@ -80,7 +81,8 @@ def test_recognised(name, expected):
 
 
 @pytest.mark.parametrize("name", ["vinted_bought", "alza_order", "stranger", "fake", "kifli_credit", "kifli_news",
-                                  "allegro_bought", "allegro_seller", "allegro_news", "eo_no_number"])
+                                  "allegro_bought", "allegro_seller", "allegro_news", "eo_no_number",
+                                  "eo_announced_no_number"])
 def test_ignored(name):
     assert parse(name) is None
 

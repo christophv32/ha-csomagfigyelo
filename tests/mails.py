@@ -36,6 +36,10 @@ MAILS = {
     "eo_processing": ("ertesites@expressone.hu", "Küldemény feldolgozása megkezdődött",
         "Tisztelt Minta Mária! Értesítjük, hogy a(z) Minta Áruház partnerünk az Ön részére kézbesítendő küldeményét "
         "várhatóan 2027-01-16 napon kézbesítjük. 158000000000000000000001"),
+    # only the subject is known from a real mail, the text is a guess
+    "eo_announced": ("ertesites@expressone.hu", "Előzetes értesítés csomag érkezéséről",
+        "Tisztelt Minta Mária! Értesítjük, hogy a(z) Minta Áruház partnerünk csomagot küld Önnek. 158000000000000000000001"),
+    "eo_announced_no_number": ("ertesites@expressone.hu", "Előzetes értesítés csomag érkezéséről", "Tisztelt Minta Mária! Csomagja érkezik."),
     "eo_today": ("ertesites@expressone.hu", "Csomag kézbesítés ma – ETA és módosítás",
         "<style>p{a:b}</style><p>Értesítjük, hogy a(z) Minta Áruház partnerünk által feladott küldemény</p>"
         "<td>158000000000000000000001</td><td>Ref. nr.: 158000000000000000000001</td><td>ETA:</td><td>13:22-15:22</td>"),
