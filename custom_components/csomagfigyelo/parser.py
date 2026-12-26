@@ -750,11 +750,13 @@ def parse_mail(
 _MESSAGE_FROM = (
     ("gls", r"\bGLS\b"), ("foxpost", r"\bfox ?post\b"), ("expressone", r"\bexpress ?one\b|\beone\.hu\b"), ("dpd", r"\bDPD\b"),
     ("packeta", r"\bpacketa\b"), ("mpl", r"\bMPL\b|magyar posta"),
+    ("sameday", r"\bsameday\b|\bs-day\.hu\b"),
 )
 _MESSAGE_ID = {
     "gls": r"csomagszám:?\s*(\d{8,14})\b|\b(\d{8,14}) számú csomag", "foxpost": r"\b(CLFOX\d{8,})\b",
     "expressone": r"(?<!\d)(\d{20,26})(?!\d)", "dpd": r"(?<!\d)(\d{14})(?!\d)",
     "packeta": r"\b(Z ?\d{3} ?\d{4} ?\d{3})\b", "mpl": r"\b(P[A-Z0-9]{2}[A-Z0-9]\d{8,9})\b",
+    "sameday": r"\brendel[eé]sed (\d[A-Z]{2,4}\d{8,12})\b",
 }
 _UNTIL = re.compile(r"(\d{4})[:.\-](\d{1,2})[:.\-](\d{1,2})\.?(?:\s+" + _TIME + r")?\s*-ig", re.I)
 
@@ -781,7 +783,7 @@ def parse_message(sender: str, text: str, when: datetime) -> dict[str, Any] | No
     out: dict[str, Any] = {"id": pid, "futar_kod": courier}
     code = _first(r"nyitókód:?\s*(\d{4,12})\b", text)
     until = _UNTIL.search(text)
-    today = re.search(r"\bma (?:(.{2,40}?) csomag érkezik:?|csomagot|kézbesítjük|érkezik:?)?\s*" + _TIME + r"\s*[-–]\s*" + _TIME, text, re.I)
+    today = re.search(r"\bma (?:(.{2,40}?) csomag érkezik:?|csomagot|k[eé]zbes[ií]tj[uü]k|érkezik:?)?\s*" + _TIME + r"\s*[-–]\s*" + _TIME, text, re.I)
     if code and until:
         out |= {
             "allapot": ATVEHETO, "kod": code,
@@ -791,7 +793,8 @@ def parse_message(sender: str, text: str, when: datetime) -> dict[str, Any] | No
             "felado": _first(r"(?:^|, )([^,]{2,60}?) csomagod megérkezett", text),
         }
     elif today:
-        out |= {"allapot": MA_ERKEZIK, "nap": when.date().isoformat(), "tol": today[2].zfill(5), "ig": today[3].zfill(5), "felado": today[1] or ""}
+        out |= {"allapot": MA_ERKEZIK, "nap": when.date().isoformat(), "tol": today[2].zfill(5), "ig": today[3].zfill(5), "felado": today[1] or "",
+                "kod": _first(r"[aá]tv[eé]teli k[oó]d:?\s*(\d{4,12})\b", text)}
     elif pid and "nemzetközi csomagot kézbesítjük" in text:
         out["allapot"] = BEJELENTVE
     elif not pid or not (update := _generic("", text, when, out)):

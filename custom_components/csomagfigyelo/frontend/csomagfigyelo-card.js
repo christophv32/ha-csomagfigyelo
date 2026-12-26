@@ -147,7 +147,7 @@ class CsomagfigyeloCard extends HTMLElement {
     return `<div class="row ${i.allapot}"><div class="logo" style="background:${bg};color:${fg}">${abbr}</div>
       <div class="mid"><div class="n">${esc(i.felado || i.futar)}</div><div class="d">${sub.map(esc).join(" · ")}</div>
       <div class="steps">${[1, 2, 3, 4].map((s) => `<i class="${s <= step ? "on" : ""}"></i>`).join("")}</div>
-      ${i.kod ? `<button class="code"><ha-icon icon="mdi:lock-outline"></ha-icon><span class="hid">Nyitókód mutatása</span><span class="val">${esc(i.kod)}</span></button>` : ""}</div>
+      ${i.kod ? `<button class="code"><ha-icon icon="mdi:lock-outline"></ha-icon><span class="hid">${i.allapot === "ma_erkezik" ? "Átvételi kód" : "Nyitókód"} mutatása</span><span class="val">${esc(i.kod)}</span></button>` : ""}</div>
       <div class="end"><div class="when">${right}</div><div class="act">
       ${i.kovetes ? `<a href="${esc(i.kovetes)}" target="_blank" rel="noreferrer" title="Nyomkövetés"><ha-icon icon="mdi:map-search-outline"></ha-icon></a>` : ""}
       ${done ? "" : `<button data-done="${esc(i.id)}" title="${step < 3 ? "Levétel a listáról" : "Átvettem"}"><ha-icon icon="mdi:${step < 3 ? "close" : "check"}"></ha-icon></button>`}</div></div></div>`;
