@@ -319,9 +319,13 @@ actions:
 
 ## Viber-üzenetek és SMS-ek
 
-Ha egy futár Viberen is ír, az üzenetét a `csomagfigyelo.uzenet` művelet dolgozza fel. Ismeri a GLS, a Foxpost, az Express One és a DPD szokásos üzeneteit. A csomagszám nélküli üzenetet a már ismert csomaghoz köti (nyitókód, idősáv, futár alapján). Ha nem egyértelmű, melyikhez tartozik, új csomagként veszi fel.
+Ha egy futár Viberen is ír, az üzenetét a `csomagfigyelo.uzenet` művelet dolgozza fel. Ismeri a GLS, a Foxpost, az Express One, a DPD és a Sameday szokásos üzeneteit. A csomagszám nélküli üzenetet a már ismert csomaghoz köti (nyitókód, idősáv, futár alapján). Ha nem egyértelmű, melyikhez tartozik, új csomagként veszi fel.
 
-Az üzenetet a telefonodnak kell átküldenie. **Androidon** a Companion alkalmazásban kapcsold be a **Last notification** szenzort, és az engedélyezési listájára csak a Vibert vedd fel. A szenzor a Viber következő értesítésekor jelenik meg.
+Az üzenetet a telefonodnak kell átküldenie.
+
+### Androidon
+
+A Companion alkalmazásban kapcsold be a **Last notification** szenzort, és az engedélyezési listájára csak a Vibert vedd fel. A szenzor a Viber következő értesítésekor jelenik meg.
 
 ```yaml
 alias: Viber a csomagfigyelőnek
@@ -339,9 +343,48 @@ actions:
 mode: queued
 ```
 
-**iPhone-on** az alkalmazásnak nincs ilyen szenzora. Ott másold ki az üzenetet, és a Fejlesztői eszközök → Műveletek alatt illeszd be a `csomagfigyelo.uzenet` művelet Szöveg mezőjébe.
-
 Az engedélyezett alkalmazás **minden** értesítése eljut a Home Assistantedbe, a magánüzeneteid is, és a szenzor előzményeiben is megmaradnak. Ha ezt nem szeretnéd, zárd ki a szenzort a `recorder:` beállításnál.
+
+### iPhone-on
+
+A **Parancsok** alkalmazás küldi át az értesítést egy webhookra. iOS 27-en van kipróbálva. A Home Assistantednek a telefonodról elérhetőnek kell lennie, otthonon kívül is `https` címen.
+
+**1. Home Assistant:** vedd fel ezt az automatizmust. A `webhook_id` helyére találj ki egy hosszú, véletlen azonosítót.
+
+```yaml
+alias: Viber a csomagfigyelőnek (iPhone)
+triggers:
+  - trigger: webhook
+    webhook_id: HOSSZU_VELETLEN_AZONOSITO
+    allowed_methods: [POST]
+    local_only: false
+conditions:
+  - "{{ trigger.json.szoveg | default('', true) | trim | length > 0 }}"
+actions:
+  - action: csomagfigyelo.uzenet
+    data:
+      futar: "{{ trigger.json.felado | default('', true) }}"
+      szoveg: "{{ trigger.json.szoveg }}"
+mode: queued
+```
+
+**2. iPhone:** Parancsok → Automatizálás → új automatizálás, futáronként egy.
+
+- **Indító:** értesítés a Viber apptól, ahol az **Üzenet tartalmazza** a futár szavát: `FOXPOST`, `GLS`, `DPD`, `eone.hu` (Express One) vagy `s-day.hu` (Sameday).
+- **Művelet:** URL tartalmának lekérése
+  - URL: `https://SAJAT_CIM/api/webhook/HOSSZU_VELETLEN_AZONOSITO`
+  - Metódus: POST, a kérelem szövegtörzse: JSON
+  - `szoveg` = az értesítés szövegtörzse, `felado` = az értesítés címe
+  - A Fejlécek maradjon teljesen üres. Egy üres sor is hibát okoz („The network connection was lost”).
+
+**Amire figyelj:**
+
+- A Viber ne legyen lenémítva, és az üzenetek előnézete legyen bekapcsolva az iPhone-on és a Viberben is.
+- Ha épp nyitva van a csevegés, nem mindig jön értesítés, és az az üzenet kimarad.
+- Ha a futárt más néven mentetted el a névjegyeid közé, nem ismeri fel.
+- A webhook címe olyan, mint egy jelszó: aki ismeri, hamis csomagot tehet a listádra. Ne tedd ki sehova.
+
+Automatizálás nélkül is megy: másold ki az üzenetet, és a Fejlesztői eszközök → Műveletek alatt illeszd be a `csomagfigyelo.uzenet` művelet Szöveg mezőjébe.
 
 ## Entitások és műveletek
 
@@ -421,6 +464,8 @@ logger:
 ## Köszönet
 
 nkaroly redditezőnek az öt Express One-levélért: ezek alapján ismeri fel az automatába érkező csomagokat, a raktártól a kézbesítésig.
+
+Leventének az iPhone-os Viber-átküldésért és a Viber-üzenetek felismerésének javításaiért.
 
 ## Licenc
 
