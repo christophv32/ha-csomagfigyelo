@@ -219,7 +219,7 @@ max: 10
 #   - en@pelda.hu
 ```
 
-A térkép ikon a futár nyomkövető oldalát nyitja meg, a pipa vagy az X leveszi a csomagot a listáról. Ha egy még úton lévő csomagot vettél le, és később fontosabb levél jön róla (ma érkezik vagy átvehető), visszakerül.
+A csomagszámra koppintva kimásolod a számot, így be tudod illeszteni, ha a futár oldala kéri (például az Express One-é). A térkép ikon a futár nyomkövető oldalát nyitja meg, a pipa vagy az X leveszi a csomagot a listáról. Ha egy még úton lévő csomagot vettél le, és később fontosabb levél jön róla (ma érkezik vagy átvehető), visszakerül.
 
 ### Egy kártya vagy kettő?
 
