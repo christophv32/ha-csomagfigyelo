@@ -113,7 +113,12 @@ class ParcelBook:
         if update["id"] or update["allapot"] not in (ATVEHETO, MA_ERKEZIK):
             return self.apply(update, when)
         if pid := self._parcel_of_message(update):
-            return self.apply(update | {"id": pid, "futar_kod": self.parcels[pid]["futar_kod"]}, when)
+            known = self.parcels[pid]
+            before = None if _same_news(known, update) else {k: known[k] for k in _GUESSED if k in known}
+            parcel = self.apply(update | {"id": pid, "futar_kod": known["futar_kod"]}, when)
+            if before and known["allapot"] == ATVEHETO:
+                known["tipp_elott"] = before  # only likely: a mail may tell that it was about another parcel
+            return parcel
         pid = f"{update['futar_kod']}-uzenet-{when:%Y%m%d%H%M%S%f}"
         parcel = self.apply(update | {"id": pid}, when)
         self.parcels[pid]["uzenetbol"] = True  # until a mail tells its number
@@ -133,11 +138,22 @@ class ParcelBook:
             if RANK[p["allapot"]] < RANK[update["allapot"]] and _alike(p, update, "hely") and _alike(p, update, "felado")
             and not (update.get("nap") and p.get("nap", "") > update["nap"])
         ]
+        # a parcel already known to go to this very locker comes before those with an unknown one
+        if len(exact := [p for p in possible if update.get("hely") and _plain(p, "hely") == _plain(update, "hely")]) == 1:
+            return exact[0]["id"]
         return possible[0]["id"] if len(possible) == 1 else ""
 
     def _name_message_parcel(self, pid: str, update: dict[str, Any]) -> None:
         """A mail came about a parcel that was known only from a message: now it has a number."""
+        if update["allapot"] in (ATVEHETO, *DONE) and pid in self.parcels:
+            self.parcels[pid].pop("tipp_elott", None)  # its own mail
         for key, p in list(self.parcels.items()):
+            if key != pid and "tipp_elott" in p and _same_news(p, update):
+                before = p.pop("tipp_elott")
+                for field in _GUESSED:
+                    p.pop(field, None)
+                p.update(before)
+                continue
             if p.get("uzenetbol") and key != pid and p["futar_kod"] in _same_network(update["futar_kod"]) and _same_news(p, update):
                 del self.parcels[key]
                 if pid not in self.parcels:
@@ -238,7 +254,7 @@ class ParcelBook:
                 "frissitve": p["frissitve"],
                 "postafiokok": list(p.get("postafiokok", [])),
             }
-            if codes and status == ATVEHETO:
+            if codes and status in (ATVEHETO, MA_ERKEZIK):  # some couriers ask for one at the door
                 item["kod"] = p.get("kod", "")
             out.append(item)
         order = {MA_ERKEZIK: 0, ATVEHETO: 1, UTON: 2, BEJELENTVE: 3, KEZBESITVE: 4}
@@ -283,6 +299,9 @@ def _may_be_of(parcel: dict[str, Any], mailbox: str) -> bool:
     return not known or not mailbox or mailbox in known
 
 
+_GUESSED = ("allapot", "kod", "hatarido", "hely", "cim", "felado")  # what a message tells about a parcel in a locker
+
+
 def _same_network(courier: str) -> tuple[str, ...]:
     """Foxpost writes about the parcels of Packeta, too."""
     return ("foxpost", "packeta") if courier in ("foxpost", "packeta") else (courier,)
@@ -299,8 +318,12 @@ def _same_news(parcel: dict[str, Any], update: dict[str, Any]) -> bool:
 
 def _alike(parcel: dict[str, Any], update: dict[str, Any], field: str) -> bool:
     """The same, or not known. The messages often have a shorter name."""
-    a, b = ("".join(c for c in d.get(field, "").lower() if c.isalnum()) for d in (parcel, update))
+    a, b = _plain(parcel, field), _plain(update, field)
     return a in b or b in a
+
+
+def _plain(parcel: dict[str, Any], field: str) -> str:
+    return "".join(c for c in parcel.get(field, "").lower() if c.isalnum())
 
 
 def _taken_off(parcel: dict[str, Any], stamp: str, early: str = "") -> dict[str, Any]:
