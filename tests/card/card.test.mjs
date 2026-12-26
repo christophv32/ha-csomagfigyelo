@@ -58,10 +58,25 @@ test("every state is shown, and those not delivered can be taken off", () => {
 test("a mail cannot put HTML on the dashboard", () => {
   const evil = '<img src=x onerror="alert(1)">';
   const element = card({ title: evil }, hass([
-    parcel("1", "atveheto", { felado: evil, hely: evil, kod: evil }), parcel("2", "ma_erkezik", { felado: evil, tol: "10:00", ig: "12:00", idoablak: evil }),
+    parcel(evil, "atveheto", { felado: evil, hely: evil, kod: evil }), parcel("2", "ma_erkezik", { felado: evil, tol: "10:00", ig: "12:00", idoablak: evil }),
   ]));
   assert.equal(all(element, "img").length, 0);
   assert.ok(element.shadowRoot.textContent.includes(evil));
+});
+
+test("the number can be copied, also where the browser has no clipboard", async () => {
+  const copied = [];
+  const element = card({}, hass([parcel("1000000001", "uton"), parcel("foxpost-uzenet-1", "atveheto", { futar_kod: "foxpost" })], [parcel("2000000002", "feladva", { targy: "Kesztyű" })]));
+  const buttons = all(element, "[data-copy]");
+  assert.deepEqual(buttons.map((b) => b.textContent), ["1000000001", "2000000002"]); // not the made-up id
+  const click = async (button) => { button.click(); await new Promise((done) => setTimeout(done, 10)); };
+  window.document.execCommand = () => { copied.push(element.shadowRoot.querySelector("textarea").value); return true; };
+  await click(buttons[0]);
+  window.navigator.clipboard = { writeText: async (text) => copied.push(text) };
+  await click(buttons[1]);
+  assert.deepEqual(copied, ["1000000001", "2000000002"]);
+  assert.equal(all(element, ".copied").length, 2);
+  assert.equal(all(element, "textarea").length, 0);
 });
 
 test("the parcels of the chosen mailbox only", () => {
