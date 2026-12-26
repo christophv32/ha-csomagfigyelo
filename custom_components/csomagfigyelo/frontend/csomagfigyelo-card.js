@@ -11,6 +11,14 @@ const STEP = { bejelentve: 1, uton: 2, ma_erkezik: 3, atveheto: 4, kezbesitve: 4
   feladando: 0, feladva: 1, uton_ki: 2, atvetelre_var: 3, atvette: 4 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const mins = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+// Dashboards are often opened on http, where browsers have no clipboard API.
+async function copy(text, root) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* the old way below */ }
+  const area = document.createElement("textarea");
+  area.value = text; area.readOnly = true; area.style.cssText = "position:fixed;top:0;opacity:0;font-size:16px";
+  root.append(area); area.select(); area.setSelectionRange(0, text.length);
+  try { return document.execCommand("copy"); } catch { return false; } finally { area.remove(); }
+}
 const DAYS = ["vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat"];
 
 class CsomagfigyeloCard extends HTMLElement {
@@ -118,6 +126,12 @@ class CsomagfigyeloCard extends HTMLElement {
     root.querySelectorAll("[data-done]").forEach((b) => b.addEventListener("click", () => {
       b.disabled = true; this._hass.callService(PLATFORM, "atvettem", { id: b.dataset.done });
     }));
+    root.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+      if (!await copy(b.dataset.copy, root)) return;
+      const icon = b.querySelector("ha-icon");
+      icon.setAttribute("icon", "mdi:check"); b.classList.add("copied");
+      setTimeout(() => { icon.setAttribute("icon", "mdi:content-copy"); b.classList.remove("copied"); }, 1500);
+    }));
     root.querySelectorAll(".code").forEach((b) => b.addEventListener("click", () => b.classList.toggle("open")));
   }
 
@@ -134,6 +148,12 @@ class CsomagfigyeloCard extends HTMLElement {
     return `<div class="road"><div class="track">${lanes}<i class="van" style="left:${x(n)}%">${VAN}</i>${ticks.join("")}</div></div>`;
   }
 
+  // not for the made-up id of a parcel whose number is not known
+  _number(i) {
+    if (i.id.startsWith(`${i.futar_kod}-`)) return "";
+    return `<button class="num" data-copy="${esc(i.id)}" title="Csomagszám másolása"><span>${esc(i.id)}</span><ha-icon icon="mdi:content-copy"></ha-icon></button>`;
+  }
+
   _row(i) {
     const [abbr, bg, fg] = COURIER[i.futar_kod] || [esc(i.futar.slice(0, 3).toUpperCase()), "#777", "#fff"];
     const step = STEP[i.allapot]; const done = i.allapot === "kezbesitve";
@@ -145,7 +165,7 @@ class CsomagfigyeloCard extends HTMLElement {
     if (i.hely) sub.push(i.hely);
     if (i.utanvet) sub.push(`utánvét ${i.utanvet.toLocaleString("hu-HU")} Ft`);
     return `<div class="row ${i.allapot}"><div class="logo" style="background:${bg};color:${fg}">${abbr}</div>
-      <div class="mid"><div class="n">${esc(i.felado || i.futar)}</div><div class="d">${sub.map(esc).join(" · ")}</div>
+      <div class="mid"><div class="n">${esc(i.felado || i.futar)}</div><div class="d">${sub.map(esc).join(" · ")}</div>${this._number(i)}
       <div class="steps">${[1, 2, 3, 4].map((s) => `<i class="${s <= step ? "on" : ""}"></i>`).join("")}</div>
       ${i.kod ? `<button class="code"><ha-icon icon="mdi:lock-outline"></ha-icon><span class="hid">${i.allapot === "ma_erkezik" ? "Átvételi kód" : "Nyitókód"} mutatása</span><span class="val">${esc(i.kod)}</span></button>` : ""}</div>
       <div class="end"><div class="when">${right}</div><div class="act">
@@ -162,7 +182,7 @@ class CsomagfigyeloCard extends HTMLElement {
     if (i.utanvet) sub.push(`utánvét ${i.utanvet.toLocaleString("hu-HU")} Ft`);
     const note = i.hatarido ? this._until(i.hatarido) : i.varhato ? `várhatóan ${i.varhato}` : "";
     return `<div class="row sent ${i.allapot}"><div class="logo" style="background:${bg};color:${fg}">${abbr}</div>
-      <div class="mid"><div class="n">${esc(i.targy || i.cimzett || i.id)}</div><div class="d">${sub.map(esc).join(" · ")}</div>
+      <div class="mid"><div class="n">${esc(i.targy || i.cimzett || i.id)}</div><div class="d">${sub.map(esc).join(" · ")}</div>${this._number(i)}
       <div class="steps">${[1, 2, 3, 4].map((s) => `<i class="${s <= step ? "on" : ""}"></i>`).join("")}</div>
       ${i.kod ? `<button class="code"><ha-icon icon="mdi:lock-outline"></ha-icon><span class="hid">Feladókód mutatása</span><span class="val">${esc(i.kod)}</span></button>` : ""}</div>
       <div class="end"><div class="when"><b>${esc(i.allapot_szoveg)}</b>${note ? `<em>${esc(note)}</em>` : ""}</div><div class="act">
@@ -209,6 +229,8 @@ ha-card{overflow:hidden;container-type:inline-size}
 .logo{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:13px;letter-spacing:.3px}
 .mid{flex:1;min-width:0}.n{font-weight:600;font-size:15px;color:var(--primary-text-color);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .d{font-size:12.5px;color:var(--secondary-text-color);line-height:1.35;overflow-wrap:anywhere}
+.num{display:flex;gap:5px;align-items:center;max-width:100%;border:0;padding:4px 0 0;background:none;color:var(--secondary-text-color);font:inherit;font-size:12.5px;text-align:left;cursor:pointer;--mdc-icon-size:14px}
+.num span{min-width:0;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}.num ha-icon{flex:none}.num.copied{color:#2fa66a}
 .steps{display:flex;gap:4px;margin-top:8px;max-width:190px}.steps i{flex:1;height:4px;border-radius:2px;background:var(--divider-color)}
 .steps .on{background:#e2476b}.atveheto .on{background:#2fa66a}.kezbesitve .on{background:var(--secondary-text-color)}
 .sent .on{background:#1f8fc4}.atvette .on{background:#2fa66a}.atvette .when b{color:#2fa66a}.sent .code{border-color:#1f8fc4}
