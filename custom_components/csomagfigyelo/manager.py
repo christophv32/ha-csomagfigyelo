@@ -1,6 +1,7 @@
 """Listens to the mails of the IMAP integration and keeps the parcel list."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from functools import partial
 import hashlib
@@ -28,6 +29,8 @@ from .const import (
     EVENT_IMAP,
     EVENT_PARCEL,
     EVENT_SENT,
+    IMAP_TEMPLATE,
+    IMAP_TEMPLATE_KEY,
     ISSUE_MISSING_IMAP,
     ISSUE_UNKNOWN_FORWARDER,
     ISSUE_UNREADABLE,
@@ -142,6 +145,9 @@ class ParcelManager:
     def _tick(self, _now: datetime) -> None:
         self._refresh()
         self._check_m365()
+        # IMAP does not tell about every mail: it drops the too large ones, for example
+        for account in self._accounts:
+            self.catch_up.async_schedule(account)
 
     @callback
     def _check_m365(self) -> None:
@@ -220,15 +226,18 @@ class ParcelManager:
             return
         account = self.hass.config_entries.async_get_entry(data["entry_id"])
         mailbox = self._name(account) if account else ""
-        custom = data.get("custom")
-        text = custom if isinstance(custom, str) and custom.strip() else data.get("text") or ""
+        text, whole = _text_of(data, account)
         try:
             sender, subject, when = data.get("sender") or "", data.get("subject") or "", _when(data.get("date"))
             # Without a number, and with no parcel that it could be about: that one may be among the missed
             # mails, so this is read again together with them, in the right order.
             update = parse_mail(sender, subject, text, when, self.forwarders())
             placed = update is None or self.book.can_place(update, mailbox)
-            if self.async_process(sender, subject, text, when, mailbox=mailbox) and placed:
+            if update is not None and not whole and not update.get("id"):
+                # The number may be in the part that was cut off, so a guess would put a second parcel on the
+                # list, and leave the real one as it was. The whole mail is read soon.
+                _LOGGER.debug("Only a part of a mail from %s came, reading the whole", update["futar_kod"])
+            elif self.async_process(sender, subject, text, when, mailbox=mailbox) and placed and whole:
                 self.catch_up.async_seen(data["entry_id"], sender, subject, when)
         except Exception:  # one odd mail must not stop the start of the integration
             _LOGGER.exception("Could not process a mail")
@@ -407,6 +416,16 @@ class ParcelManager:
     @property
     def today(self) -> list[dict[str, Any]]:
         return self.by_status(MA_ERKEZIK)
+
+
+def _text_of(data: Mapping[str, Any], account: ConfigEntry | None) -> tuple[str, bool]:
+    """The text of the mail in the event, and whether it is surely all that is needed of it."""
+    settings = account.data if account else {}
+    custom = data.get("custom")
+    if isinstance(custom, str) and custom.strip():
+        return custom, settings.get(IMAP_TEMPLATE_KEY) == IMAP_TEMPLATE  # the user's own can be anything
+    text = data.get("text") or ""
+    return text, len(text) < settings.get("max_message_size", 2048)
 
 
 def _when(value: Any) -> datetime:

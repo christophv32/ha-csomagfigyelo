@@ -6,8 +6,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .config_flow import IMAP_TEMPLATE_KEY
-from .const import CONF_FORWARDERS, CONF_IMAP_ENTRIES, CONF_SETUP_IMAP, CONF_SHOW_CODES, IMAP_TEMPLATE, OLD_IMAP_TEMPLATE
+from .const import CONF_FORWARDERS, CONF_IMAP_ENTRIES, CONF_SETUP_IMAP, CONF_SHOW_CODES, IMAP_TEMPLATE, IMAP_TEMPLATE_KEY, OLD_IMAP_TEMPLATE
 
 _TEMPLATES = {IMAP_TEMPLATE: "current", OLD_IMAP_TEMPLATE: "old", None: "none", "": "none"}
 _PARCEL_FIELDS = ("futar_kod", "allapot", "irany", "rejtve", "elso", "frissitve", "nap", "tol", "ig")

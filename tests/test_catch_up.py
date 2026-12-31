@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from email.message import EmailMessage
 from email.utils import format_datetime
 import re
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -34,6 +34,7 @@ class Server:
         self.mails = []
         self.read_back = 0
         self.down = False
+        self.long = False
 
     def add(self, name, when=None):
         self.mails.append((name, when or datetime.now(TZ)))
@@ -47,6 +48,7 @@ class Server:
 class Client:
     def __init__(self, server):
         self.server = server
+        self.protocol = Mock()  # Home Assistant closes its transport, from 2026.12
 
     def has_capability(self, name):
         return False  # so it polls
@@ -86,7 +88,7 @@ class Client:
         mail = EmailMessage()
         mail["From"], mail["Subject"], text = MAILS[name]
         mail["Message-ID"], mail["Date"] = f"<{number}@x>", format_datetime(when)
-        mail.set_content(text)
+        mail.set_content("<p></p>" * 400 + text if self.server.long else text)
         return Response("OK", [b"1 FETCH", mail.as_bytes(), b")"])
 
 
@@ -216,3 +218,28 @@ async def test_tries_again_after_an_error(hass: HomeAssistant, server, entries, 
     server.down = False
     await wait(hass, freezer, 3600)
     assert parcels_on_list(hass) == {"DPD": "ma_erkezik", "GLS": "ma_erkezik"}
+
+
+async def test_number_missing_from_a_cut_mail(hass: HomeAssistant, server, entries, events, freezer):
+    """Without the template only the beginning of the mail comes, and Foxpost writes the number at its end."""
+    await wait(hass, freezer, 60)
+    server.add("fox_way")
+    await wait(hass, freezer, 400)
+    assert parcels_on_list(hass) == {"Foxpost": "uton"}
+    server.long = True
+    server.add("fox_ready")
+    await wait(hass, freezer, 400)
+    parcels = hass.states.get(ALL).attributes["csomagok"]
+    assert [(p["id"], p["allapot"], p["hely"]) for p in parcels] == [("CLFOX100000000000001", "atveheto", "FOXPOST A-BOX Minta utca")]
+    assert events == [("Foxpost", "uton"), ("Foxpost", "atveheto")]
+
+
+async def test_mail_that_imap_does_not_tell_about(hass: HomeAssistant, server, entries, freezer):
+    """It drops the too large events, for example."""
+    await wait(hass, freezer, 60)
+    with patch("homeassistant.components.imap.coordinator.MAX_EVENT_DATA_BYTES", 10):
+        server.add("fox_ready")
+        await wait(hass, freezer, 60)
+        assert parcels_on_list(hass) == {}
+        await wait(hass, freezer, 3700)
+    assert parcels_on_list(hass) == {"Foxpost": "atveheto"}

@@ -1,7 +1,7 @@
 """Reads the courier mails that the IMAP integration has skipped.
 
 It passes on only the latest mail of every check. The rest of them, and those that came while
-Home Assistant was not running, are read here: soon after a start, and after every mail.
+Home Assistant was not running, are read here: soon after a start, after every mail, and every hour.
 """
 from __future__ import annotations
 

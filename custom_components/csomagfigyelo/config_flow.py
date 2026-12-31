@@ -31,6 +31,7 @@ from .const import (
     DOMAIN,
     ENTRA_URL,
     IMAP_TEMPLATE,
+    IMAP_TEMPLATE_KEY,
     OLD_IMAP_TEMPLATE,
     PERSONAL_ACCOUNTS,
 )
@@ -45,8 +46,6 @@ UNFINISHED = f"{DOMAIN}_unfinished"
 UNFINISHED_FOR = 30 * 60
 
 CREDENTIALS_URL = "https://my.home-assistant.io/redirect/application_credentials/"
-
-IMAP_TEMPLATE_KEY = "custom_event_data_template"
 
 
 def _schema(hass: HomeAssistant, d: dict[str, Any]) -> vol.Schema:

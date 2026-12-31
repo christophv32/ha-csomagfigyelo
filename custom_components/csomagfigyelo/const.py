@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "csomagfigyelo"
-VERSION = "0.9.2"
+VERSION = "0.9.3"
 
 CONF_IMAP_ENTRIES = "imap_entries"
 CONF_SETUP_IMAP = "setup_imap"
@@ -28,6 +28,8 @@ SERVICE_MESSAGE = "uzenet"
 ISSUE_MISSING_IMAP = "missing_imap"
 ISSUE_UNKNOWN_FORWARDER = "unknown_forwarder"
 ISSUE_UNREADABLE = "unreadable_mailbox"
+
+IMAP_TEMPLATE_KEY = "custom_event_data_template"
 
 # The IMAP integration passes on only the first 2048 characters of a mail, and most
 # couriers send large HTML mails. This template (evaluated on the full text) cuts out

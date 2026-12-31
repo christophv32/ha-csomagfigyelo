@@ -422,7 +422,7 @@ Műveletek: `csomagfigyelo.atvettem` (`id`: csomagszám), `csomagfigyelo.teszt`,
 - GLS-nél az átvételről csak utánvétes csomagnál (vagy Vinted-eladásnál) jön levél. A többit az X-szel vedd le, különben 3 hét után tűnik el.
 - A Vintedes leveleket a termék neve köti össze a feladókódos levéllel, ezért azokat az eladásokat követi, amelyek feladókódja már a telepítés után jött.
 - Ha egy futár nem ír levelet a kézbesítésről, a mai csomag **éjfélkor** lekerül a listáról. Másnapi új próbálkozásnál visszakerül.
-- Az IMAP integráció ellenőrzésenként csak a legfrissebb levelet adja tovább. Ha egyszerre több futárlevél érkezik, vagy a Home Assistant éppen nem fut, a kimaradt leveleket a csomagfigyelő magától beolvassa a figyelt mappából: induláskor és minden új levél után, általában fél percen, legfeljebb néhány percen belül. A levelek olvasatlanok maradnak. Microsoft 365-nél nincs szükség erre.
+- Az IMAP integráció ellenőrzésenként csak a legfrissebb levelet adja tovább. Ha egyszerre több futárlevél érkezik, vagy a Home Assistant éppen nem fut, a kimaradt leveleket a csomagfigyelő magától beolvassa a figyelt mappából: induláskor és minden új levél után, általában fél percen, legfeljebb néhány percen belül, és biztonságból óránként is. A levelek olvasatlanok maradnak. Microsoft 365-nél nincs szükség erre.
 - A cégnevek a tulajdonosaik védjegyei. A projekt egyik futárcéghez sem kötődik.
 
 ## Eltávolítás
