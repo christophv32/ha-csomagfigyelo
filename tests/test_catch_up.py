@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from email.message import EmailMessage
 from email.utils import format_datetime
 import re
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -48,6 +48,7 @@ class Server:
 class Client:
     def __init__(self, server):
         self.server = server
+        self.protocol = Mock()  # Home Assistant closes its transport, from 2026.12
 
     def has_capability(self, name):
         return False  # so it polls
